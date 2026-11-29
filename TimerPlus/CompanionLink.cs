@@ -145,8 +145,25 @@ public sealed class CompanionLink : IAsyncDisposable
             int n = Math.Min(chunk, data.Length - off);
             await Mutation(basePath + ".uploadChunk", new { sessionId = session, offset = off, data = Convert.ToBase64String(data, off, n) });
         }
-        string sha = Convert.ToHexString(SHA1.HashData(data)).ToLowerInvariant();
-        return await Request("mutation", basePath + ".complete", new { sessionId = session, expectedChecksum = sha }, TimeSpan.FromSeconds(60));
+        // Companion versions differ in how the finished upload is checked (SHA-1, SHA-256 or no checksum);
+        // a rejected input leaves the session open, so try each form in turn.
+        string sha1 = Convert.ToHexString(SHA1.HashData(data)).ToLowerInvariant();
+        string sha256 = Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
+        object[] forms =
+        {
+            new { sessionId = session, expectedChecksum = sha1 },
+            new { sessionId = session, expectedChecksum = sha256 },
+            new { sessionId = session, checksum = sha256 },
+            new { sessionId = session },
+        };
+        Exception? last = null;
+        foreach (var input in forms)
+        {
+            try { return await Request("mutation", basePath + ".complete", input, TimeSpan.FromSeconds(60)); }
+            catch (Exception ex) when (ex.Message.Contains("malformed input", StringComparison.OrdinalIgnoreCase) || ex.Message.Contains("Invalid input", StringComparison.OrdinalIgnoreCase)) { last = ex; }
+        }
+        try { await Mutation(basePath + ".cancel", new { sessionId = session }); } catch { }
+        throw last!;
     }
 
     // ===================================================================== the two jobs
@@ -175,6 +192,7 @@ public sealed class CompanionLink : IAsyncDisposable
         {
             try { await Upload(route, "showstream-productionplus.tgz", tgz); return true; }
             catch (Exception ex) when (IsMissingRoute(ex)) { last = ex; }
+            catch (Exception) { break; }   // the route exists but this Companion won't take the upload: use the folder instead
         }
         InstallModuleToFolder(tgz);
         return false;
