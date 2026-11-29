@@ -1,3 +1,4 @@
+using System.IO;
 using System.Net.Http;
 using System.Net.WebSockets;
 using System.Security.Cryptography;
