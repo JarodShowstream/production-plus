@@ -1,0 +1,241 @@
+using System.Reflection;
+using System.Runtime.InteropServices;
+
+namespace TimerPlus.Ndi;
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct NdiSendCreate
+{
+    public IntPtr p_ndi_name;
+    public IntPtr p_groups;
+    public byte clock_video;
+    public byte clock_audio;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct NdiVideoFrameV2
+{
+    public int xres, yres;
+    public uint FourCC;
+    public int frame_rate_N, frame_rate_D;
+    public float picture_aspect_ratio;
+    public int frame_format_type;
+    public long timecode;
+    public IntPtr p_data;
+    public int line_stride_in_bytes;
+    public IntPtr p_metadata;
+    public long timestamp;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct NdiAudioFrameV2
+{
+    public int sample_rate, no_channels, no_samples;
+    public long timecode;
+    public IntPtr p_data;
+    public int channel_stride_in_bytes;
+    public IntPtr p_metadata;
+    public long timestamp;
+}
+
+internal static class NdiLib
+{
+    private const string Dll = "Processing.NDI.Lib.x64.dll";
+    public const uint FourCC_BGRX = 0x58524742; // B G R X
+    public const uint FourCC_BGRA = 0x41524742; // B G R A (straight, not premultiplied, alpha)
+    public const long TimecodeSynthesize = long.MaxValue;
+    private static bool? _init;
+
+    static NdiLib() => NativeLibrary.SetDllImportResolver(typeof(NdiLib).Assembly, Resolve);
+
+    private static IntPtr Resolve(string name, Assembly asm, DllImportSearchPath? path)
+    {
+        if (!name.Equals(Dll, StringComparison.OrdinalIgnoreCase)) return IntPtr.Zero;
+        var dirs = new List<string> { AppContext.BaseDirectory };
+        foreach (var v in new[] { "NDI_RUNTIME_DIR_V6", "NDI_RUNTIME_DIR_V5", "NDI_RUNTIME_DIR_V4" })
+        {
+            var d = Environment.GetEnvironmentVariable(v);
+            if (!string.IsNullOrEmpty(d)) dirs.Add(d);
+        }
+        foreach (var d in dirs)
+        {
+            var p = Path.Combine(d, Dll);
+            if (File.Exists(p) && NativeLibrary.TryLoad(p, out var h)) return h;
+        }
+        return IntPtr.Zero;
+    }
+
+    public static bool Initialize(out string error)
+    {
+        error = "";
+        if (_init.HasValue) return _init.Value;
+        try { _init = NDIlib_initialize(); if (!_init.Value) error = "NDIlib_initialize failed (unsupported CPU?)"; }
+        catch (DllNotFoundException) { _init = false; error = "NDI Runtime not found. Install NDI Tools / NDI Runtime from ndi.video."; }
+        return _init.Value;
+    }
+
+    [DllImport(Dll)][return: MarshalAs(UnmanagedType.U1)] private static extern bool NDIlib_initialize();
+    [DllImport(Dll)] public static extern IntPtr NDIlib_send_create(ref NdiSendCreate c);
+    [DllImport(Dll)] public static extern void NDIlib_send_destroy(IntPtr p);
+    [DllImport(Dll)] public static extern void NDIlib_send_send_video_v2(IntPtr p, ref NdiVideoFrameV2 f);
+    [DllImport(Dll)] public static extern void NDIlib_send_send_audio_v2(IntPtr p, ref NdiAudioFrameV2 f);
+    [DllImport(Dll)] public static extern int NDIlib_send_get_no_connections(IntPtr p, uint timeoutMs);
+
+    // ---- find / receive (used for Voice follow) ----
+    [DllImport(Dll)] public static extern IntPtr NDIlib_find_create_v2(ref NdiFindCreate c);
+    [DllImport(Dll)] public static extern void NDIlib_find_destroy(IntPtr p);
+    [DllImport(Dll)] public static extern IntPtr NDIlib_find_get_current_sources(IntPtr p, out uint count);
+    [DllImport(Dll)] public static extern IntPtr NDIlib_recv_create_v3(ref NdiRecvCreateV3 c);
+    [DllImport(Dll)] public static extern void NDIlib_recv_destroy(IntPtr p);
+    [DllImport(Dll)] public static extern int NDIlib_recv_capture_v2(IntPtr p, IntPtr video, ref NdiAudioFrameV2 audio, IntPtr metadata, uint timeoutMs);
+    [DllImport(Dll)] public static extern void NDIlib_recv_free_audio_v2(IntPtr p, ref NdiAudioFrameV2 audio);
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct NdiFindCreate { public byte show_local_sources; public IntPtr p_groups; public IntPtr p_extra_ips; }
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct NdiSource { public IntPtr p_ndi_name; public IntPtr p_url_address; }
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct NdiRecvCreateV3
+{
+    public NdiSource source_to_connect_to;
+    public int color_format;   // 100 = fastest
+    public int bandwidth;      // 10 = audio only
+    public byte allow_video_fields;
+    public IntPtr p_ndi_recv_name;
+}
+
+/// <summary>Keeps a running NDI discovery and lists the source names on the network.</summary>
+public static class NdiFinder
+{
+    private static IntPtr _find;
+    private static readonly object Gate = new();
+
+    public static List<string> Sources()
+    {
+        lock (Gate)
+        {
+            if (_find == IntPtr.Zero)
+            {
+                var c = new NdiFindCreate { show_local_sources = 1 };
+                _find = NdiLib.NDIlib_find_create_v2(ref c);
+                if (_find == IntPtr.Zero) return new();
+            }
+            var list = new List<string>();
+            var arr = NdiLib.NDIlib_find_get_current_sources(_find, out uint n);
+            int size = Marshal.SizeOf<NdiSource>();
+            for (int i = 0; i < n; i++)
+            {
+                var src = Marshal.PtrToStructure<NdiSource>(arr + i * size);
+                var name = Marshal.PtrToStringUTF8(src.p_ndi_name);
+                if (!string.IsNullOrEmpty(name)) list.Add(name);
+            }
+            list.Sort(StringComparer.OrdinalIgnoreCase);
+            return list;
+        }
+    }
+}
+
+/// <summary>Audio-only NDI receiver. Delivers planar float audio on a background thread.</summary>
+public sealed class NdiAudioReceiver : IDisposable
+{
+    private readonly Thread _thread;
+    private volatile bool _run = true;
+    private readonly string _source;
+    private readonly Action<IntPtr, int, int, int, int> _onAudio; // planar ptr, rate, channels, samples, strideBytes
+    public volatile bool Receiving;
+
+    public NdiAudioReceiver(string sourceName, Action<IntPtr, int, int, int, int> onAudio)
+    {
+        _source = sourceName; _onAudio = onAudio;
+        _thread = new Thread(Loop) { IsBackground = true, Name = "NDI audio recv" };
+        _thread.Start();
+    }
+
+    private void Loop()
+    {
+        IntPtr name = Marshal.StringToCoTaskMemUTF8(_source);
+        IntPtr recvName = Marshal.StringToCoTaskMemUTF8("Timer+");
+        var c = new NdiRecvCreateV3
+        {
+            source_to_connect_to = new NdiSource { p_ndi_name = name },
+            color_format = 100, bandwidth = 10, allow_video_fields = 1, p_ndi_recv_name = recvName,
+        };
+        IntPtr recv = NdiLib.NDIlib_recv_create_v3(ref c);
+        try
+        {
+            if (recv == IntPtr.Zero) return;
+            var lastAudio = DateTime.MinValue;
+            while (_run)
+            {
+                var f = new NdiAudioFrameV2();
+                int type = NdiLib.NDIlib_recv_capture_v2(recv, IntPtr.Zero, ref f, IntPtr.Zero, 200);
+                if (type == 2) // audio
+                {
+                    try { _onAudio(f.p_data, f.sample_rate, f.no_channels, f.no_samples, f.channel_stride_in_bytes); }
+                    finally { NdiLib.NDIlib_recv_free_audio_v2(recv, ref f); }
+                    lastAudio = DateTime.UtcNow;
+                }
+                Receiving = (DateTime.UtcNow - lastAudio).TotalSeconds < 1;
+            }
+        }
+        finally
+        {
+            if (recv != IntPtr.Zero) NdiLib.NDIlib_recv_destroy(recv);
+            Marshal.FreeCoTaskMem(name); Marshal.FreeCoTaskMem(recvName);
+            Receiving = false;
+        }
+    }
+
+    public void Dispose() { _run = false; _thread.Join(1500); }
+}
+
+/// <summary>One NDI source.</summary>
+public sealed class NdiSender : IDisposable
+{
+    private IntPtr _inst, _name;
+    public string Name { get; }
+
+    public NdiSender(string name, bool clockVideo)
+    {
+        Name = name;
+        _name = Marshal.StringToCoTaskMemUTF8(name);
+        var c = new NdiSendCreate { p_ndi_name = _name, clock_video = (byte)(clockVideo ? 1 : 0), clock_audio = 0 };
+        _inst = NdiLib.NDIlib_send_create(ref c);
+        if (_inst == IntPtr.Zero) throw new InvalidOperationException($"Could not create NDI source '{name}' — is another app on this PC already using that name? Rename it in Timer+.");
+    }
+
+    public int Connections => _inst == IntPtr.Zero ? 0 : NdiLib.NDIlib_send_get_no_connections(_inst, 0);
+
+    public void SendVideo(IntPtr data, int w, int h, int stride, int frN, int frD, bool alpha = false)
+    {
+        if (_inst == IntPtr.Zero) return;
+        var f = new NdiVideoFrameV2
+        {
+            xres = w, yres = h, FourCC = alpha ? NdiLib.FourCC_BGRA : NdiLib.FourCC_BGRX, frame_rate_N = frN, frame_rate_D = frD,
+            picture_aspect_ratio = (float)w / h, frame_format_type = 1, timecode = NdiLib.TimecodeSynthesize,
+            p_data = data, line_stride_in_bytes = stride
+        };
+        NdiLib.NDIlib_send_send_video_v2(_inst, ref f);
+    }
+
+    /// <summary>Planar float audio.</summary>
+    public void SendAudio(IntPtr planar, int sampleRate, int channels, int samples)
+    {
+        if (_inst == IntPtr.Zero) return;
+        var f = new NdiAudioFrameV2
+        {
+            sample_rate = sampleRate, no_channels = channels, no_samples = samples,
+            timecode = NdiLib.TimecodeSynthesize, p_data = planar, channel_stride_in_bytes = samples * 4
+        };
+        NdiLib.NDIlib_send_send_audio_v2(_inst, ref f);
+    }
+
+    public void Dispose()
+    {
+        if (_inst != IntPtr.Zero) { NdiLib.NDIlib_send_destroy(_inst); _inst = IntPtr.Zero; }
+        if (_name != IntPtr.Zero) { Marshal.FreeCoTaskMem(_name); _name = IntPtr.Zero; }
+    }
+}

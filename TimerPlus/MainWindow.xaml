@@ -1,0 +1,307 @@
+<Window x:Class="TimerPlus.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Timer+" Width="1320" Height="880" MinWidth="1060" MinHeight="660"
+        Style="{StaticResource DarkWindow}" WindowStartupLocation="CenterScreen" Icon="Assets/timerplus.ico">
+
+    <Window.Resources>
+        <Style x:Key="ValueLabel" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Width" Value="64"/>
+            <Setter Property="TextAlignment" Value="Right"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas"/>
+            <Setter Property="FontSize" Value="12.5"/>
+        </Style>
+        <Style x:Key="Badge" TargetType="Border">
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Background" Value="#26262C"/>
+            <Setter Property="Padding" Value="9,3"/>
+        </Style>
+        <Style x:Key="Big" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="0,12"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+        </Style>
+        <Style x:Key="Adj" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Padding" Value="0,8"/>
+            <Setter Property="Margin" Value="0,0,6,6"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontFamily" Value="Bahnschrift, Segoe UI"/>
+            <Setter Property="FontSize" Value="14"/>
+        </Style>
+        <DrawingBrush x:Key="Checker" TileMode="Tile" Viewport="0,0,16,16" ViewportUnits="Absolute">
+            <DrawingBrush.Drawing>
+                <DrawingGroup>
+                    <GeometryDrawing Brush="#2A2A30" Geometry="M0,0 H2 V2 H0Z"/>
+                    <GeometryDrawing Brush="#202025" Geometry="M0,0 H1 V1 H0Z M1,1 H2 V2 H1Z"/>
+                </DrawingGroup>
+            </DrawingBrush.Drawing>
+        </DrawingBrush>
+    </Window.Resources>
+
+    <Grid Margin="22,16,22,18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="22"/>
+            <ColumnDefinition Width="420"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- header -->
+        <DockPanel Grid.ColumnSpan="3" Margin="0,0,0,16">
+            <Image DockPanel.Dock="Left" Source="Assets/timerplus_256.png" Width="44" Height="44" Margin="0,0,14,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+            <StackPanel DockPanel.Dock="Left">
+                <TextBlock Text="Timer+" Style="{StaticResource H1}" FontSize="22"/>
+                <TextBlock Text="NDI timers &amp; clocks on transparent backgrounds" Foreground="{StaticResource Dim}" FontSize="12"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Image Source="Assets/showstream-white.png" Height="22" Opacity="0.55" Margin="0,0,18,0" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+                <Border VerticalAlignment="Center" CornerRadius="16" Padding="14,7" Background="#1E1E24" BorderBrush="{StaticResource Line}" BorderThickness="1">
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse x:Name="NdiDot" Width="9" Height="9" Fill="{StaticResource Idle}" Margin="0,0,9,0"/>
+                        <TextBlock x:Name="NdiStatus" Text="Starting…" FontWeight="SemiBold"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </DockPanel>
+
+        <!-- left: operate -->
+        <ScrollViewer Grid.Row="1" Grid.Column="0" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <Border CornerRadius="14" Background="#000000" BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="10,14,10,12" Margin="0,0,0,12">
+                    <StackPanel>
+                        <Viewbox Height="150" Stretch="Uniform">
+                            <TextBlock x:Name="BigTime" Text="05:00" FontFamily="Bahnschrift" FontWeight="SemiBold" FontSize="120" Foreground="White"
+                                       Typography.NumeralAlignment="Tabular" HorizontalAlignment="Center"/>
+                        </Viewbox>
+                        <TextBlock x:Name="BigState" Text="Ready" HorizontalAlignment="Center" Foreground="{StaticResource Dim}" FontSize="14" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <Grid Margin="0,0,-8,14">
+                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                    <Button Content="Start" Style="{StaticResource Big}" Background="#1F7A33" BorderBrush="#2BD94A" Click="Start_Click" ToolTip="Start / resume  (Space toggles)"/>
+                    <Button Grid.Column="1" Content="Pause" Style="{StaticResource Big}" Background="#7A6000" BorderBrush="#FFD000" Click="Pause_Click"/>
+                    <Button Grid.Column="2" Content="Stop" Style="{StaticResource Big}" Background="#7A1818" BorderBrush="#FF2A2A" Click="Stop_Click" ToolTip="Stop and go back to the set time"/>
+                    <Button Grid.Column="3" Content="Reset" Style="{StaticResource Big}" Click="Reset_Click" ToolTip="Back to the set time (keeps running if it was)"/>
+                </Grid>
+
+                <TextBlock Text="SET THE TIMER" Style="{StaticResource Section}"/>
+                <Border Style="{StaticResource CardStyle}" Padding="14,14,8,8">
+                    <StackPanel>
+                        <WrapPanel x:Name="PresetPanel"/>
+                        <DockPanel Margin="0,4,6,6">
+                            <Button DockPanel.Dock="Right" Content="Set &amp; start" Padding="14,7" Margin="8,0,0,0" Click="SetStart_Click"/>
+                            <Button DockPanel.Dock="Right" Content="Set" Padding="18,7" Margin="8,0,0,0" Style="{StaticResource AccentButton}" Click="Set_Click"/>
+                            <TextBox x:Name="CustomTime" VerticalContentAlignment="Center" FontSize="14" KeyDown="CustomTime_KeyDown"
+                                     ToolTip="Minutes (5), minutes:seconds (2:30), hours (1:00:00), or seconds (90s)"/>
+                        </DockPanel>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Text="ADD / REMOVE MINUTES" Style="{StaticResource Section}" Margin="0,6,0,8"/>
+                <Border Style="{StaticResource CardStyle}" Padding="14,14,8,8">
+                    <UniformGrid x:Name="AdjustGrid" Columns="6"/>
+                </Border>
+
+                <TextBlock Text="NDI OUTPUT · TIMER" Style="{StaticResource Section}" Margin="0,6,0,8"/>
+                <Border CornerRadius="10" ClipToBounds="True" BorderBrush="{StaticResource Line}" BorderThickness="1" Background="{StaticResource Checker}">
+                    <Grid>
+                        <Image x:Name="MainPreview" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <TextBlock x:Name="MainPreviewOff" Text="Timer output is switched off" Foreground="{StaticResource Dim}" HorizontalAlignment="Center" Margin="0,60" Visibility="Collapsed"/>
+                    </Grid>
+                </Border>
+                <TextBlock Style="{StaticResource Hint}" Margin="2,8,0,0"
+                           Text="The chequerboard shows where the picture is transparent: key it over anything in vMix without a chroma key. Space starts and pauses when no text box has focus."/>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- right: settings -->
+        <TabControl Grid.Row="1" Grid.Column="2" x:Name="Tabs">
+            <TabItem Header="Clocks">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="ClockPanel" Margin="0,12,8,0"/>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Look">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="0,12,8,0">
+                        <Border Style="{StaticResource CardStyle}" Padding="14">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="110"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="42"/><RowDefinition Height="42"/><RowDefinition Height="42"/><RowDefinition Height="42"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="Font" Style="{StaticResource Label}"/>
+                                <ComboBox x:Name="FontBox" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="Any_Changed"/>
+                                <TextBlock Grid.Row="1" Text="Size" Style="{StaticResource Label}"/>
+                                <DockPanel Grid.Row="1" Grid.Column="1">
+                                    <TextBlock x:Name="SizeVal" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"/>
+                                    <Slider x:Name="SizeSlider" Minimum="5" Maximum="80" SmallChange="1" LargeChange="5" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center" ValueChanged="Any_Changed"/>
+                                </DockPanel>
+                                <TextBlock Grid.Row="2" Text="Position" Style="{StaticResource Label}"/>
+                                <ComboBox x:Name="PosBox" Grid.Row="2" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="Any_Changed">
+                                    <ComboBoxItem Tag="center" Content="Centre"/>
+                                    <ComboBoxItem Tag="top" Content="Top centre"/>
+                                    <ComboBoxItem Tag="bottom" Content="Bottom centre"/>
+                                    <ComboBoxItem Tag="topleft" Content="Top left"/>
+                                    <ComboBoxItem Tag="topright" Content="Top right"/>
+                                    <ComboBoxItem Tag="bottomleft" Content="Bottom left"/>
+                                    <ComboBoxItem Tag="bottomright" Content="Bottom right"/>
+                                </ComboBox>
+                                <TextBlock Grid.Row="3" Text="Format" Style="{StaticResource Label}"/>
+                                <ComboBox x:Name="FormatBox" Grid.Row="3" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="Any_Changed">
+                                    <ComboBoxItem Tag="auto" Content="05:00 · hours only when needed"/>
+                                    <ComboBoxItem Tag="hms" Content="00:05:00 · always hours"/>
+                                </ComboBox>
+                            </Grid>
+                        </Border>
+
+                        <TextBlock Text="FOR OVERLAYS" Style="{StaticResource Section}" Margin="0,6,0,8"/>
+                        <Border Style="{StaticResource CardStyle}" Padding="14">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="110"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="42"/><RowDefinition Height="42"/><RowDefinition Height="42"/></Grid.RowDefinitions>
+                                    <TextBlock Text="Edge" Style="{StaticResource Label}"/>
+                                    <ComboBox x:Name="ShadowBox" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="Any_Changed">
+                                        <ComboBoxItem Tag="off" Content="Off · clean text"/>
+                                        <ComboBoxItem Tag="shadow" Content="Drop shadow"/>
+                                        <ComboBoxItem Tag="glow" Content="Outer glow"/>
+                                    </ComboBox>
+                                    <TextBlock Grid.Row="1" Text="Colour" Style="{StaticResource Label}"/>
+                                    <DockPanel Grid.Row="1" Grid.Column="1">
+                                        <Border x:Name="ShadowSwatch" DockPanel.Dock="Right" Width="26" Height="26" CornerRadius="6" Margin="8,0,0,0" BorderBrush="{StaticResource Line}" BorderThickness="1"/>
+                                        <TextBox x:Name="ShadowColor" VerticalAlignment="Center" TextChanged="Any_Changed"/>
+                                    </DockPanel>
+                                    <TextBlock Grid.Row="2" Text="Amount" Style="{StaticResource Label}"/>
+                                    <DockPanel Grid.Row="2" Grid.Column="1">
+                                        <TextBlock x:Name="ShadowVal" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"/>
+                                        <Slider x:Name="ShadowSlider" Minimum="0" Maximum="100" SmallChange="5" LargeChange="10" IsSnapToTickEnabled="True" TickFrequency="5" VerticalAlignment="Center" ValueChanged="Any_Changed"/>
+                                    </DockPanel>
+                                </Grid>
+                                <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="A shadow or glow keeps the numbers readable over busy or bright pictures. It applies to every clock."/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Colours">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="0,12,8,0">
+                        <Border Style="{StaticResource CardStyle}" Padding="14">
+                            <StackPanel>
+                                <CheckBox x:Name="ColorChangeOn" Content="Change colour as time runs out" Checked="Any_Changed" Unchecked="Any_Changed"/>
+                                <Grid Margin="0,10,0,0">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="110"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="42"/><RowDefinition Height="42"/><RowDefinition Height="42"/><RowDefinition Height="42"/><RowDefinition Height="42"/><RowDefinition Height="42"/></Grid.RowDefinitions>
+                                    <TextBlock Text="Green above" Style="{StaticResource Label}"/>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                        <TextBox x:Name="WarnBox" Width="60" VerticalAlignment="Center" TextChanged="Any_Changed"/>
+                                        <TextBlock Text="minutes" Foreground="{StaticResource Dim}" Margin="8,0,0,0"/>
+                                    </StackPanel>
+                                    <TextBlock Grid.Row="1" Text="Red from" Style="{StaticResource Label}"/>
+                                    <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal">
+                                        <TextBox x:Name="DangerBox" Width="60" VerticalAlignment="Center" TextChanged="Any_Changed"/>
+                                        <TextBlock Text="minutes (yellow in between)" Foreground="{StaticResource Dim}" Margin="8,0,0,0"/>
+                                    </StackPanel>
+                                    <TextBlock Grid.Row="2" Text="Green" Style="{StaticResource Label}"/>
+                                    <DockPanel Grid.Row="2" Grid.Column="1"><Border x:Name="GreenSwatch" DockPanel.Dock="Right" Width="26" Height="26" CornerRadius="6" Margin="8,0,0,0"/><TextBox x:Name="GreenBox" VerticalAlignment="Center" TextChanged="Any_Changed"/></DockPanel>
+                                    <TextBlock Grid.Row="3" Text="Yellow" Style="{StaticResource Label}"/>
+                                    <DockPanel Grid.Row="3" Grid.Column="1"><Border x:Name="YellowSwatch" DockPanel.Dock="Right" Width="26" Height="26" CornerRadius="6" Margin="8,0,0,0"/><TextBox x:Name="YellowBox" VerticalAlignment="Center" TextChanged="Any_Changed"/></DockPanel>
+                                    <TextBlock Grid.Row="4" Text="Red" Style="{StaticResource Label}"/>
+                                    <DockPanel Grid.Row="4" Grid.Column="1"><Border x:Name="RedSwatch" DockPanel.Dock="Right" Width="26" Height="26" CornerRadius="6" Margin="8,0,0,0"/><TextBox x:Name="RedBox" VerticalAlignment="Center" TextChanged="Any_Changed"/></DockPanel>
+                                    <TextBlock Grid.Row="5" Text="Normal" Style="{StaticResource Label}"/>
+                                    <DockPanel Grid.Row="5" Grid.Column="1"><Border x:Name="NormalSwatch" DockPanel.Dock="Right" Width="26" Height="26" CornerRadius="6" Margin="8,0,0,0" BorderBrush="{StaticResource Line}" BorderThickness="1"/><TextBox x:Name="NormalBox" VerticalAlignment="Center" TextChanged="Any_Changed"/></DockPanel>
+                                </Grid>
+                                <CheckBox x:Name="FlashOn" Content="Flash red / yellow while over time" Margin="0,10,0,0" Checked="Any_Changed" Unchecked="Any_Changed"/>
+                                <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="Normal is used when colour change is off, and for time of day and count up."/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Output &amp; Companion">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="0,12,8,0">
+                        <Border Style="{StaticResource CardStyle}" Padding="14">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="110"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="42"/><RowDefinition Height="42"/></Grid.RowDefinitions>
+                                    <TextBlock Text="Resolution" Style="{StaticResource Label}"/>
+                                    <ComboBox x:Name="ResBox" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="Any_Changed">
+                                        <ComboBoxItem Tag="1280x720" Content="1280 × 720"/>
+                                        <ComboBoxItem Tag="1920x1080" Content="1920 × 1080"/>
+                                        <ComboBoxItem Tag="3840x2160" Content="3840 × 2160"/>
+                                    </ComboBox>
+                                    <TextBlock Grid.Row="1" Text="Frame rate" Style="{StaticResource Label}"/>
+                                    <ComboBox x:Name="FpsBox" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="Any_Changed">
+                                        <ComboBoxItem Tag="25/1" Content="25p"/>
+                                        <ComboBoxItem Tag="30000/1001" Content="29.97p"/>
+                                        <ComboBoxItem Tag="30/1" Content="30p"/>
+                                        <ComboBoxItem Tag="50/1" Content="50p"/>
+                                        <ComboBoxItem Tag="60000/1001" Content="59.94p"/>
+                                        <ComboBoxItem Tag="60/1" Content="60p"/>
+                                    </ComboBox>
+                                </Grid>
+                                <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0"
+                                           Text="A frame is sent only when the time changes (once a second, twice a second while flashing), released exactly on the second, and nothing at all until something connects. Sources only exist for clocks that are switched on."/>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="COMPANION &amp; REMOTE" Style="{StaticResource Section}" Margin="0,6,0,8"/>
+                        <Border Style="{StaticResource CardStyle}" Padding="14">
+                            <StackPanel>
+                                <DockPanel>
+                                    <TextBlock Text="Port" Style="{StaticResource Label}" Width="98"/>
+                                    <Border x:Name="RemoteBadge" DockPanel.Dock="Right" Style="{StaticResource Badge}" VerticalAlignment="Center"><TextBlock x:Name="RemoteClients" FontSize="11.5" Text="0 connected"/></Border>
+                                    <TextBox x:Name="PortBox" Width="80" HorizontalAlignment="Left" VerticalAlignment="Center" TextChanged="Any_Changed"/>
+                                </DockPanel>
+                                <TextBlock x:Name="RemoteUrls" Margin="0,10,0,0" FontFamily="Cascadia Mono, Consolas" FontSize="12.5" TextWrapping="Wrap"/>
+                                <TextBlock Style="{StaticResource Hint}" Margin="0,10,0,0" TextWrapping="Wrap"
+                                           Text="Phones and tablets can open the address above for a web remote."/>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="ADD TO COMPANION ON THIS PC" Style="{StaticResource Section}" Margin="0,6,0,8"/>
+                        <Border Style="{StaticResource CardStyle}" Padding="14">
+                            <StackPanel>
+                                <DockPanel>
+                                    <Ellipse x:Name="CompDot" Width="9" Height="9" Fill="{StaticResource Idle}" Margin="0,0,9,0" VerticalAlignment="Center"/>
+                                    <Button DockPanel.Dock="Right" Content="Check again" Padding="10,4" FontSize="12" Click="CompRefresh_Click"/>
+                                    <TextBlock x:Name="CompStatus" Text="Looking for Companion…" TextWrapping="Wrap"/>
+                                </DockPanel>
+                                <Button x:Name="CompInstallBtn" Content="Install the Production+ module" Margin="0,12,0,0" Padding="0,9" FontWeight="SemiBold"
+                                        Style="{StaticResource AccentButton}" Click="CompInstall_Click"/>
+                                <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" TextWrapping="Wrap"
+                                           Text="Companion loads it straight away, no restart. One module drives Timer+, PPT+ and Prompt+."/>
+                                <DockPanel Margin="0,14,0,0">
+                                    <TextBlock Text="Page" Style="{StaticResource Label}"/>
+                                    <TextBox x:Name="CompPage" Width="56" VerticalAlignment="Center" HorizontalContentAlignment="Center"/>
+                                    <Button x:Name="CompPageBtn" Content="Put the Timer+ page there" Margin="8,0,0,0" Padding="0,7" Click="CompPage_Click"/>
+                                </DockPanel>
+                                <TextBlock x:Name="CompPageHint" Style="{StaticResource Hint}" Margin="0,6,0,0" TextWrapping="Wrap"
+                                           Text="Timer presets, ± minutes, Start, Pause, Stop, Reset and the live timer, laid out like a vMix timer page. It replaces whatever is on that page."/>
+                                <TextBlock Style="{StaticResource Hint}" Margin="0,10,0,0" TextWrapping="Wrap"
+                                           Text="For the flashing timer button on your main page: in Companion open Presets, then Production+, Timer+, and drag Timer display onto any button."/>
+                                <Button Content="Companion files…" HorizontalAlignment="Left" Margin="0,12,0,0" Padding="14,6" Click="CompanionFolder_Click"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+
+        <!-- footer -->
+        <DockPanel Grid.Row="2" Grid.ColumnSpan="3" Margin="0,14,0,0">
+            <TextBlock x:Name="ErrorText" Foreground="{StaticResource Warn}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+    </Grid>
+</Window>

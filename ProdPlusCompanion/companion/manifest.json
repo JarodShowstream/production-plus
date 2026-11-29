@@ -1,0 +1,16 @@
+{
+	"id": "showstream-productionplus",
+	"name": "showstream-productionplus",
+	"shortname": "prodplus",
+	"description": "Showstream Production+ suite: Timer+ timers and clocks, PPT+ slides and notes, Prompt+ prompter.",
+	"version": "1.0.0",
+	"license": "MIT",
+	"repository": "https://showstream.ca",
+	"bugs": "https://showstream.ca",
+	"maintainers": [{ "name": "Showstream" }],
+	"legacyIds": [],
+	"runtime": { "type": "node22", "api": "nodejs-ipc", "apiVersion": "1.12.0", "entrypoint": "../main.js" },
+	"manufacturer": "Showstream",
+	"products": ["Production+", "Timer+", "PPT+", "Prompt+"],
+	"keywords": ["timer", "countdown", "clock", "ndi", "powerpoint", "prompter", "showstream"]
+}

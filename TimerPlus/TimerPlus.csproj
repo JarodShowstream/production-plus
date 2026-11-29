@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <AssemblyName>TimerPlus</AssemblyName>
+    <RootNamespace>TimerPlus</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\timerplus.ico</ApplicationIcon>
+    <Version>1.0.0</Version>
+    <Product>Timer+</Product>
+    <Company>Showstream</Company>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="companion-module\**" />
+    <None Remove="companion-module\**" />
+    <EmbeddedResource Include="Remote\remote.html" LogicalName="remote.html" />
+    <Resource Include="Assets\timerplus_256.png" />
+    <Resource Include="Assets\timerplus_1024.png" />
+    <Resource Include="Assets\showstream-white.png" />
+    <Resource Include="Assets\timerplus.ico" />
+  </ItemGroup>
+
+</Project>

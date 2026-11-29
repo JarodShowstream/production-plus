@@ -1,0 +1,65 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Built twice: once as the small uninstaller (Payload=false), then as the
+       full installer that embeds the app zip and that uninstaller. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net472</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <AssemblyName>PPTPlusSetup</AssemblyName>
+    <RootNamespace>PptSetup</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>1.0.0</Version>
+    <Company>Showstream</Company>
+    <Payload Condition="'$(Payload)' == ''">false</Payload>
+    <!-- product being packaged (defaults: PPT+) -->
+    <SetupKey Condition="'$(SetupKey)' == ''">PPTPlus</SetupKey>
+    <SetupAppName Condition="'$(SetupAppName)' == ''">PPT+</SetupAppName>
+    <SetupExe Condition="'$(SetupExe)' == ''">PptNdi.exe</SetupExe>
+    <SetupTagline Condition="'$(SetupTagline)' == ''">PowerPoint presenter view to NDI</SetupTagline>
+    <SetupAssets Condition="'$(SetupAssets)' == ''">..\PptNdi\Assets</SetupAssets>
+    <SetupLogo Condition="'$(SetupLogo)' == ''">$(SetupAssets)\pptplus_256.png</SetupLogo>
+    <SetupIcon Condition="'$(SetupIcon)' == ''">$(SetupAssets)\pptplus.ico</SetupIcon>
+    <PayloadDir Condition="'$(PayloadDir)' == ''">..\dist</PayloadDir>
+    <ApplicationIcon>$(SetupIcon)</ApplicationIcon>
+    <Product>$(SetupAppName)</Product>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="SetupKey" Value="$(SetupKey)" />
+    <AssemblyMetadata Include="SetupAppName" Value="$(SetupAppName)" />
+    <AssemblyMetadata Include="SetupExe" Value="$(SetupExe)" />
+    <AssemblyMetadata Include="SetupTagline" Value="$(SetupTagline)" />
+    <AssemblyMetadata Include="SetupShortcuts" Value="$(SetupShortcuts)" Condition="'$(SetupShortcuts)' != ''" />
+    <AssemblyMetadata Include="SetupStartFolder" Value="$(SetupStartFolder)" Condition="'$(SetupStartFolder)' != ''" />
+    <AssemblyMetadata Include="SetupProcs" Value="$(SetupProcs)" Condition="'$(SetupProcs)' != ''" />
+    <AssemblyMetadata Include="SetupLegacy" Value="$(SetupLegacy)" Condition="'$(SetupLegacy)' != ''" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(Payload)' == 'true'">
+    <DefineConstants>$(DefineConstants);PAYLOAD</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="System.Windows.Forms" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="$(SetupLogo)" Link="logo.png" />
+    <Resource Include="..\PptNdi\Assets\showstream-white.png" Link="showstream-white.png" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(Payload)' == 'true'">
+    <EmbeddedResource Include="$(PayloadDir)\payload.zip" LogicalName="payload.zip" />
+    <EmbeddedResource Include="$(PayloadDir)\uninstall.exe" LogicalName="uninstall.exe" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <AssemblyName>PptNdi</AssemblyName>
+    <RootNamespace>PptNdi</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\pptplus.ico</ApplicationIcon>
+    <Version>1.0.0</Version>
+    <Product>PPT+</Product>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+    <PackageReference Include="QRCoder" Version="1.9.0" />
+    <PackageReference Include="Whisper.net" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
+    <PackageReference Include="Vortice.Direct3D11" Version="3.6.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Remote\remote.html" LogicalName="remote.html" />
+    <EmbeddedResource Include="Assets\pptplus_192.png" LogicalName="icon.png" />
+    <Resource Include="Assets\pptplus_256.png" />
+    <Resource Include="Assets\pptplus_1024.png" />
+    <Resource Include="Assets\showstream-white.png" />
+    <Resource Include="Assets\pptplus.ico" />
+    <None Include="..\PromptPlus\Models\ggml-base.en.bin" Condition="Exists('..\PromptPlus\Models\ggml-base.en.bin')" Link="Models\ggml-base.en.bin" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

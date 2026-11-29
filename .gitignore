@@ -1,0 +1,15 @@
+# build output
+bin/
+obj/
+build_*/
+dist*/
+pubout/
+send/
+*.user
+.vs/
+node_modules/
+
+# large / generated
+PromptPlus/Models/*.bin
+ProdPlusCompanion/*.tgz
+*.log

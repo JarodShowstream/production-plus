@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <AssemblyName>PromptPlus</AssemblyName>
+    <RootNamespace>PptNdi</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\promptplus.ico</ApplicationIcon>
+    <Version>1.0.0</Version>
+    <Product>PROMPT+</Product>
+    <Company>Showstream</Company>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+    <PackageReference Include="QRCoder" Version="1.9.0" />
+    <PackageReference Include="Whisper.net" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Remote\remote.html" LogicalName="remote.html" />
+    <EmbeddedResource Include="Assets\promptplus_192.png" LogicalName="icon.png" />
+    <Resource Include="Assets\promptplus_256.png" />
+    <Resource Include="Assets\promptplus_1024.png" />
+    <Resource Include="Assets\showstream-white.png" />
+    <Resource Include="Assets\promptplus.ico" />
+    <None Include="Models\ggml-base.en.bin" Condition="Exists('Models\ggml-base.en.bin')" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

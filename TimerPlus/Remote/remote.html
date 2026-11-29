@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0E0E11">
+<title>Timer+ remote</title>
+<style>
+  :root { --bg:#0E0E11; --card:#18181C; --line:#2A2A31; --text:#F2F2F7; --dim:#8E8E98; --accent:#FF8A1F; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px "Segoe UI", system-ui, sans-serif; padding:14px 14px 28px; }
+  header { display:flex; align-items:center; gap:10px; margin-bottom:12px; }
+  header b { font-size:19px; } header span { color:var(--dim); font-size:12px; margin-left:auto; }
+  .dot { width:9px; height:9px; border-radius:50%; background:#55555E; display:inline-block; margin-right:6px; }
+  .on .dot { background:#30D158; }
+  .big { background:#000; border:1px solid var(--line); border-radius:14px; text-align:center; padding:18px 8px 14px; margin-bottom:12px; }
+  .time { font:700 clamp(56px, 19vw, 120px)/1 Bahnschrift, "Segoe UI", sans-serif; font-variant-numeric:tabular-nums; letter-spacing:1px; }
+  .sub { color:var(--dim); margin-top:6px; font-size:13px; }
+  .grid { display:grid; gap:8px; margin-bottom:10px; }
+  .g4 { grid-template-columns:repeat(4, 1fr); } .g6 { grid-template-columns:repeat(6, 1fr); } .g2 { grid-template-columns:1fr 1fr; }
+  button { font:600 15px "Segoe UI", sans-serif; color:var(--text); background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 4px; touch-action:manipulation; }
+  button:active { filter:brightness(1.5); }
+  .start { background:#1F7A33; border-color:#2BD94A; } .pause { background:#8A6D00; border-color:#FFD000; color:#fff; }
+  .stop { background:#8A1A1A; border-color:#FF2A2A; }
+  h3 { font-size:11px; letter-spacing:.08em; color:var(--dim); margin:16px 2px 8px; }
+  .row { display:flex; gap:8px; } .row input { flex:1; min-width:0; background:#121215; border:1px solid var(--line); border-radius:10px; color:var(--text); font:600 16px "Segoe UI"; padding:12px; }
+  .small { font-size:13px; color:var(--dim); text-align:center; margin-top:8px; }
+</style>
+</head>
+<body>
+<header><b>Timer+</b><span id="conn"><i class="dot"></i>connecting…</span></header>
+
+<div class="big"><div class="time" id="time">--:--</div><div class="sub" id="sub">&nbsp;</div></div>
+
+<div class="grid g4">
+  <button class="start" onclick="cmd('timer','start')">Start</button>
+  <button class="pause" onclick="cmd('timer','pause')">Pause</button>
+  <button class="stop" onclick="cmd('timer','stop')">Stop</button>
+  <button onclick="cmd('timer','reset')">Reset</button>
+</div>
+
+<h3>SET</h3>
+<div class="grid g4" id="presets"></div>
+<div class="row"><input id="custom" placeholder="mm:ss, or minutes" inputmode="text"><button style="padding:0 18px" onclick="setCustom()">Set</button></div>
+
+<h3>ADD / REMOVE MINUTES</h3>
+<div class="grid g6">
+  <button onclick="adj(60)">+1</button><button onclick="adj(300)">+5</button><button onclick="adj(600)">+10</button>
+  <button onclick="adj(900)">+15</button><button onclick="adj(1800)">+30</button><button onclick="adj(3600)">+60</button>
+  <button onclick="adj(-60)">−1</button><button onclick="adj(-300)">−5</button><button onclick="adj(-600)">−10</button>
+  <button onclick="adj(-900)">−15</button><button onclick="adj(-1800)">−30</button><button onclick="adj(-3600)">−60</button>
+</div>
+
+<div id="extra"></div>
+<div class="small" id="tod"></div>
+
+<script>
+let ws, st = null;
+const $ = id => document.getElementById(id);
+function connect() {
+  ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onopen = () => { $('conn').className = 'on'; $('conn').innerHTML = '<i class="dot"></i>connected'; };
+  ws.onclose = () => { $('conn').className = ''; $('conn').innerHTML = '<i class="dot"></i>reconnecting…'; setTimeout(connect, 1500); };
+  ws.onmessage = e => { const m = JSON.parse(e.data); if (m.t === 'timer') { st = m; draw(); } };
+}
+function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+function cmd(t, c, extra) { send(Object.assign({ t, cmd: c }, extra || {})); }
+function adj(s) { cmd('timer', 'adjust', { seconds: s }); }
+function setCustom() { const v = $('custom').value.trim(); if (v) cmd('timer', 'set', { time: v }); }
+let lastPresets = '';
+function draw() {
+  const tm = st.timer;
+  $('time').textContent = tm.text; $('time').style.color = tm.color;
+  const label = { running: 'Running', paused: 'Paused', stopped: 'Ready', over: 'Over time', 'over-paused': 'Over time · paused' }[tm.state] || tm.state;
+  $('sub').textContent = `${label} · set to ${tm.durationText}`;
+  const p = JSON.stringify(st.presets);
+  if (p !== lastPresets) {
+    lastPresets = p;
+    $('presets').innerHTML = st.presets.map(m => `<button onclick="cmd('timer','set',{minutes:${m}})">${m} min</button>`).join('');
+  }
+  let x = '';
+  if (st.enabled.countup || st.enabled.production)
+    x += `<h3>COUNT UP · <span id="cuText"></span></h3><div class="grid g4"><button class="start" onclick="cmd('countup','start')">Start</button><button class="pause" onclick="cmd('countup','pause')">Pause</button><button onclick="cmd('countup','reset')">Reset</button><button class="stop" onclick="cmd('countup','stop')">Stop</button></div>`;
+  if (st.enabled.totime)
+    x += `<h3>COUNTDOWN TO ${st.totime.target} · <span id="ttText"></span></h3><div class="row"><input id="target" placeholder="19:30"><button style="padding:0 18px" onclick="cmd('totime','target',{time:$('target').value})">Set</button></div>`;
+  if ($('extra').dataset.html !== x) { $('extra').innerHTML = x; $('extra').dataset.html = x; }
+  if ($('cuText')) $('cuText').textContent = st.countup.text;
+  if ($('ttText')) $('ttText').textContent = st.totime.text;
+  $('tod').textContent = st.tod.text;
+}
+connect();
+</script>
+</body>
+</html>
