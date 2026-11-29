@@ -38,7 +38,8 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         foreach (var a in Apps) _cards.Add(BuildCard(a));
-        VersionText.Text = "Version " + Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) + " · Showstream";
+        VersionText.Text = "Version " + Updater.Current.ToString(3) + " · Showstream";
+        Loaded += async (_, _) => await CheckForUpdate(quiet: true);
         _timer.Tick += (_, _) => Refresh();
         _timer.Start();
         Refresh();
@@ -151,5 +152,58 @@ public partial class MainWindow : Window
         if (DwmSetWindowAttribute(h, 20, ref on, 4) != 0) DwmSetWindowAttribute(h, 19, ref on, 4);
         int caption = 0x00261426;
         DwmSetWindowAttribute(h, 35, ref caption, 4);
+    }
+
+    // ------------------------------------------------------------ updates from GitHub
+    private Updater.Release? _latest;
+    private bool _updating;
+
+    private async Task CheckForUpdate(bool quiet)
+    {
+        if (_updating) return;
+        UpdateBtn.IsEnabled = false;
+        if (!quiet) UpdateText.Text = "Checking…";
+        try
+        {
+            _latest = await Updater.Latest();
+            if (_latest != null && Updater.IsNewer(_latest))
+            {
+                UpdateText.Text = $"Version {_latest.Version.ToString(3)} is available";
+                UpdateText.Foreground = (Brush)FindResource("Live");
+                UpdateBtn.Content = $"Update to {_latest.Version.ToString(3)}";
+                UpdateBtn.Style = (Style)FindResource("AccentButton");
+            }
+            else
+            {
+                _latest = null;
+                UpdateText.Text = quiet ? "" : "Production+ is up to date";
+                UpdateBtn.Content = "Check for updates";
+            }
+        }
+        catch { if (!quiet) UpdateText.Text = "Couldn't reach GitHub to check for updates"; }
+        UpdateBtn.IsEnabled = true;
+    }
+
+    private async void Update_Click(object sender, RoutedEventArgs e)
+    {
+        if (_latest == null) { await CheckForUpdate(quiet: false); return; }
+        var r = MessageBox.Show(this, $"Download and install Production+ {_latest.Version.ToString(3)}?\n\nSetup closes the Production+ apps that are running (which stops their NDI outputs) and keeps your settings.",
+                                "Update Production+", MessageBoxButton.OKCancel, MessageBoxImage.Question);
+        if (r != MessageBoxResult.OK) return;
+        _updating = true; UpdateBtn.IsEnabled = false;
+        try
+        {
+            var file = await Updater.Download(_latest, new Progress<double>(f => UpdateText.Text = $"Downloading {f:P0}…"));
+            UpdateText.Text = "Starting setup…";
+            Updater.RunInstaller(file);
+            Application.Current.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            UpdateText.Text = "Update failed";
+            MessageBox.Show(this, "The update couldn't be installed:\n\n" + ex.Message, "Production+", MessageBoxButton.OK, MessageBoxImage.Warning);
+            UpdateBtn.IsEnabled = true;
+        }
+        finally { _updating = false; }
     }
 }

@@ -104,6 +104,12 @@ public sealed class Engine : IDisposable
     LiveSource MakeTest(string name, string pattern, string motion, string fmt)
     {
         var st = S;
+        if (pattern == "phil")
+        {
+            // PHIL dance loop: full motion with its own music, swapped in for bars and tone
+            var phil = new PhilSender(name, st.Width, st.Height, st.FrameRateN, st.FrameRateD, () => S);
+            return new LiveSource(TestKey(pattern, motion, fmt), name, phil, phil);
+        }
         int w = st.Width, h = st.Height, n = st.FrameRateN, d = st.FrameRateD;
         double fps = (double)n / d;
         bool full = motion == "full";

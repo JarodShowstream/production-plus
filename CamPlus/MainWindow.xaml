@@ -105,6 +105,7 @@
                                 <ComboBoxItem Tag="smpte" Content="SMPTE HD colour bars"/>
                                 <ComboBoxItem Tag="ramp" Content="Greyscale ramp &amp; steps"/>
                                 <ComboBoxItem Tag="black" Content="Black with clock"/>
+                                <ComboBoxItem x:Name="PhilItem" Tag="phil" Content="PHIL dance loop · with music"/>
                             </ComboBox>
                             <CheckBox x:Name="ToneOn" Grid.Row="4" Grid.ColumnSpan="2" Content="Line-up tone" VerticalAlignment="Center" Checked="Any_Changed" Unchecked="Any_Changed"/>
                             <TextBlock Grid.Row="5" Text="Frequency" Style="{StaticResource Label}"/>
@@ -119,8 +120,15 @@
                             </DockPanel>
                             <CheckBox x:Name="ToneIdent" Grid.Row="7" Grid.ColumnSpan="2" Content="Stereo ident (left drops out every 3 s)" VerticalAlignment="Center" Checked="Any_Changed" Unchecked="Any_Changed"/>
                         </Grid>
-                        <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" TextWrapping="Wrap"
+                        <TextBlock x:Name="TestHint" Style="{StaticResource Hint}" Margin="0,8,0,0" TextWrapping="Wrap"
                                    Text="Low bandwidth updates the clock once a second; switch to full frame rate only when you need to check motion or lip-sync. Tone level uses the NDI reference: −20 dBFS = +4 dBu."/>
+                        <TextBlock Text="SAVE AS A VIDEO FILE" Style="{StaticResource Section}" Margin="0,16,0,8"/>
+                        <UniformGrid Columns="2">
+                            <Button x:Name="SavePhilBtn" Content="PHIL loop (.mp4)…" Margin="0,0,4,0" Padding="0,8" Click="SavePhil_Click"/>
+                            <Button x:Name="SaveBarsBtn" Content="Bars &amp; tone (.mp4)…" Margin="4,0,0,0" Padding="0,8" Click="SaveBars_Click"/>
+                        </UniformGrid>
+                        <TextBlock x:Name="SaveStatus" Style="{StaticResource Hint}" Margin="0,6,0,0" TextWrapping="Wrap"
+                                   Text="For playing without NDI, e.g. as a looping clip in vMix. PHIL is 64 s (8 seamless loops, 1280×720, 30 fps); bars and tone are 60 s at the format below with the tone settings above."/>
                     </StackPanel>
                 </Border>
 

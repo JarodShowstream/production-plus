@@ -1,9 +1,9 @@
-﻿# Builds an installer:  build.ps1 [-Product ProductionPlus|PPTPlus|PlaceholderPlus|PromptPlus] [-SkipPublish]
+﻿# Builds an installer:  build.ps1 [-Product ProductionPlus|PPTPlus|PlaceholderPlus|PromptPlus] [-SkipPublish] [-Version 1.2.3]
 #  ProductionPlus = the whole suite (launcher + PPT+ + Placeholder+ + Prompt+ + Timer+) in one installer, sharing one runtime.
 #  1. publishes the app(s) as a self-contained folder (<dist>\app)
 #  2. builds the small uninstaller
 #  3. zips the app and embeds app + uninstaller into "<Name> Setup.exe"
-param([string]$Product = "ProductionPlus", [switch]$SkipPublish)
+param([string]$Product = "ProductionPlus", [switch]$SkipPublish, [string]$Version = "")
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 $p = @{
@@ -20,25 +20,38 @@ $p = @{
 if (-not $p) { throw "Unknown product $Product" }
 $dist = Join-Path $root $p.Dist
 
+# version: -Version (e.g. v1.0.3 from the release tag), else the latest git tag, else 1.0.0.
+# The launcher compares it with the latest GitHub release to offer updates.
+if (-not $Version) { $Version = (git -C $root describe --tags --abbrev=0 2>$null) }
+$Version = "$Version".Trim() -replace '^[vV]', ''
+if ($Version -notmatch '^\d+\.\d+(\.\d+)?$') { $Version = "1.0.0" }
+"Building $($p.Name) version $Version"
+
 # the Whisper voice model (PPT+ and Prompt+ voice follow) is too big for git: fetch it so every installer includes it
 if ($Product -in "ProductionPlus","PPTPlus","PromptPlus" -and -not (Test-Path "$root\PromptPlus\Models\ggml-base.en.bin")) {
     & "$root\tools\get-whisper-model.ps1"
     if (-not (Test-Path "$root\PromptPlus\Models\ggml-base.en.bin")) { throw "Whisper model download failed" }
 }
+
+# the PHIL dance loop for Placeholder+ is rendered from tools/phil (skipped when it is up to date)
+if ($Product -in "ProductionPlus","PlaceholderPlus") {
+    python "$root\tools\phil\build_asset.py"
+    if ($LASTEXITCODE) { throw "PHIL loop build failed" }
+}
 New-Item -ItemType Directory -Force $dist | Out-Null
 
 if (-not $SkipPublish) {
     if ($p.Proj -eq "SUITE") {
-        & "$PSScriptRoot\publish_suite.ps1"
+        & "$PSScriptRoot\publish_suite.ps1" -Version $Version
     } else {
         Remove-Item "$dist\app" -Recurse -Force -ErrorAction SilentlyContinue
         dotnet publish "$root\$($p.Proj)" -c Release -r win-x64 --self-contained true `
-            -p:PublishSingleFile=false -p:DebugType=none "-p:OutDir=$root\build_$Product\" -o "$dist\app"
+            -p:PublishSingleFile=false -p:DebugType=none "-p:Version=$Version" "-p:OutDir=$root\build_$Product\" -o "$dist\app"
         if ($LASTEXITCODE) { throw "publish failed" }
     }
 }
 
-$common = @("-c", "Release", "--no-incremental", "-p:SetupKey=$Product", "-p:SetupAppName=$($p.Name)", "-p:SetupExe=$($p.Exe)",
+$common = @("-c", "Release", "--no-incremental", "-p:Version=$Version", "-p:SetupKey=$Product", "-p:SetupAppName=$($p.Name)", "-p:SetupExe=$($p.Exe)",
             "-p:SetupTagline=$($p.Tag)", "-p:SetupAssets=$root\$($p.Assets)", "-p:SetupLogo=$root\$($p.Assets)\$($p.Logo)",
             "-p:SetupIcon=$root\$($p.Assets)\$($p.Icon)", "-p:PayloadDir=$dist")
 if ($p.Extra) { $common += $p.Extra }

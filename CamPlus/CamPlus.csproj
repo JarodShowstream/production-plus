@@ -24,6 +24,7 @@
     <Resource Include="Assets\placeholderplus_1024.png" />
     <Resource Include="Assets\showstream-white.png" />
     <Resource Include="Assets\placeholderplus.ico" />
+    <None Include="Assets\phil_loop.zip" Condition="Exists('Assets\phil_loop.zip')" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

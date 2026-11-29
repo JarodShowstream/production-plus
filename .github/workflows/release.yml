@@ -15,6 +15,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -34,9 +36,12 @@ jobs:
           path: PromptPlus/Models/ggml-base.en.bin
           key: whisper-ggml-base-en-v1
 
+      - name: Python packages for the PHIL loop
+        run: python -m pip install --quiet numpy pillow
+
       - name: Build the installer
         shell: pwsh
-        run: ./Setup/build.ps1 -Product ProductionPlus
+        run: ./Setup/build.ps1 -Product ProductionPlus -Version "${{ github.ref_type == 'tag' && github.ref_name || '' }}"
 
       - name: Name the installer for download
         shell: pwsh
@@ -55,6 +60,8 @@ jobs:
           generate_release_notes: true
           body: |
             **Download `Production-Plus-Setup.exe` below and run it.** That's it.
+
+            Already installed? Use **Update** in the Production+ launcher.
 
             It installs the whole suite (Production+ launcher, PPT+, Placeholder+, Prompt+, Timer+) and the Companion module files.
             If the PC is missing the **NDI Runtime** or the **Microsoft Visual C++ runtime**, setup downloads them from

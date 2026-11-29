@@ -21,6 +21,23 @@ public partial class App : Application
             Shutdown();
             return;
         }
+        // hidden diagnostic: --export-test <folder>  (writes the PHIL loop and bars-and-tone .mp4 files)
+        if (e.Args.Length >= 2 && e.Args[0] == "--export-test")
+        {
+            var log = new System.Text.StringBuilder();
+            void Run(string what, Action a)
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var t = new Thread(() => { try { a(); log.AppendLine($"{what}: ok in {sw.Elapsed.TotalSeconds:0.0}s"); } catch (Exception ex) { log.AppendLine($"{what}: {ex}"); } });
+                t.SetApartmentState(ApartmentState.STA); t.Start(); t.Join();
+            }
+            Run("phil", () => VideoExport.SavePhil(Path.Combine(e.Args[1], "phil.mp4"), 2));
+            var bs = new Settings { Width = 1280, Height = 720, FrameRateN = 30000, FrameRateD = 1001 };
+            Run("bars", () => VideoExport.SaveBars(Path.Combine(e.Args[1], "bars.mp4"), bs, 10));
+            File.WriteAllText(Path.Combine(e.Args[1], "export.txt"), log.ToString());
+            Shutdown();
+            return;
+        }
         int si = Array.IndexOf(e.Args, "--settings");
         if (si >= 0 && si + 1 < e.Args.Length) Settings.OverridePath = e.Args[si + 1];
         _mutex = new Mutex(true, @"Local\PlaceholderPlus.SingleInstance", out bool first);

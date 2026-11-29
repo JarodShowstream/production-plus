@@ -44,7 +44,11 @@
 
         <!-- footer -->
         <DockPanel Grid.Row="2" Margin="28,0,28,18">
-            <TextBlock x:Name="VersionText" DockPanel.Dock="Right" Foreground="{StaticResource Dim}" VerticalAlignment="Center"/>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock x:Name="UpdateText" Foreground="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                <Button x:Name="UpdateBtn" Content="Check for updates" Padding="12,5" Margin="0,0,14,0" Click="Update_Click"/>
+                <TextBlock x:Name="VersionText" Foreground="{StaticResource Dim}" VerticalAlignment="Center"/>
+            </StackPanel>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <Ellipse x:Name="NdiDot" Width="9" Height="9" Margin="0,0,9,0" Fill="{StaticResource Idle}"/>
                 <TextBlock x:Name="NdiText" Foreground="{StaticResource Dim}"/>

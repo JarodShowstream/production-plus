@@ -125,6 +125,17 @@ public partial class MainWindow : Window
             c.Root.Opacity = _s.Cam(i).Enabled ? 1 : 0.5;
         }
         string name = _s.TestName, pat = _s.TestPattern, fmt = Painter.FormatText(_s.Width, _s.Height, _s.FrameRateN, _s.FrameRateD);
+        bool phil = pat == "phil";
+        TestMotion.IsEnabled = ToneFreq.IsEnabled = ToneIdent.IsEnabled = !phil;
+        ToneOn.Content = phil ? "Music" : "Line-up tone";
+        TestHint.Text = phil
+            ? "PHIL dances to his own music in a perfect 8-second loop (4 bars at 120 BPM) at full frame rate. The music is original and free to use. Level sets the music level."
+            : "Low bandwidth updates the clock once a second; switch to full frame rate only when you need to check motion or lip-sync. Tone level uses the NDI reference: −20 dBFS = +4 dBu.";
+        if (phil)
+        {
+            try { TestPreview.Source = PhilLoop.Shared.Thumbnail(60); } catch { TestPreview.Source = null; }
+            return;
+        }
         TestPreview.Source = Vector(dc =>
         {
             Painter.Bars(dc, w, h, pat);
@@ -260,5 +271,38 @@ public partial class MainWindow : Window
         if (DwmSetWindowAttribute(h, 20, ref on, 4) != 0) DwmSetWindowAttribute(h, 19, ref on, 4);
         int caption = 0x00110E0E;
         DwmSetWindowAttribute(h, 35, ref caption, 4);
+    }
+
+    // ------------------------------------------------------------ save as video
+    async void SavePhil_Click(object sender, RoutedEventArgs e)
+    {
+        if (!PhilLoop.Available) { SaveStatus.Text = "The PHIL loop isn't installed with this copy of Placeholder+."; return; }
+        var dlg = new Microsoft.Win32.SaveFileDialog { Title = "Save the PHIL loop", FileName = "PHIL dance loop.mp4", Filter = "MP4 video|*.mp4" };
+        if (dlg.ShowDialog(this) != true) return;
+        await Export(dlg.FileName, p => VideoExport.SavePhil(dlg.FileName, 8, p));
+    }
+
+    async void SaveBars_Click(object sender, RoutedEventArgs e)
+    {
+        string pat = _s.TestPattern == "phil" ? "smpte" : _s.TestPattern;
+        var dlg = new Microsoft.Win32.SaveFileDialog { Title = "Save bars and tone", FileName = $"Bars and tone {_s.Width}x{_s.Height}.mp4", Filter = "MP4 video|*.mp4" };
+        if (dlg.ShowDialog(this) != true) return;
+        var s = System.Text.Json.JsonSerializer.Deserialize<Settings>(System.Text.Json.JsonSerializer.Serialize(_s))!;
+        s.TestPattern = pat;
+        await Export(dlg.FileName, p => VideoExport.SaveBars(dlg.FileName, s, 60, p));
+    }
+
+    async Task Export(string path, Action<IProgress<double>> work)
+    {
+        SavePhilBtn.IsEnabled = SaveBarsBtn.IsEnabled = false;
+        var progress = new Progress<double>(f => SaveStatus.Text = $"Saving… {f:P0}");
+        string? error = null;
+        var done = new TaskCompletionSource();
+        var t = new Thread(() => { try { work(progress); } catch (Exception ex) { error = ex.Message; } finally { done.SetResult(); } });
+        t.SetApartmentState(ApartmentState.STA);   // WPF imaging + Media Foundation
+        t.IsBackground = true; t.Start();
+        await done.Task;
+        SaveStatus.Text = error == null ? $"Saved {Path.GetFileName(path)} ({new FileInfo(path).Length / 1048576.0:0.0} MB)." : "Couldn't save the video: " + error;
+        SavePhilBtn.IsEnabled = SaveBarsBtn.IsEnabled = true;
     }
 }
