@@ -1,6 +1,7 @@
 <Window x:Class="TimerPlus.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="clr-namespace:TimerPlus.Controls"
         Title="Timer+" Width="1320" Height="880" MinWidth="1060" MinHeight="660"
         Style="{StaticResource DarkWindow}" WindowStartupLocation="CenterScreen" Icon="Assets/timerplus.ico">
 
@@ -176,10 +177,7 @@
                                         <ComboBoxItem Tag="glow" Content="Outer glow"/>
                                     </ComboBox>
                                     <TextBlock Grid.Row="1" Text="Colour" Style="{StaticResource Label}"/>
-                                    <DockPanel Grid.Row="1" Grid.Column="1">
-                                        <Border x:Name="ShadowSwatch" DockPanel.Dock="Right" Width="26" Height="26" CornerRadius="6" Margin="8,0,0,0" BorderBrush="{StaticResource Line}" BorderThickness="1"/>
-                                        <TextBox x:Name="ShadowColor" VerticalAlignment="Center" TextChanged="Any_Changed"/>
-                                    </DockPanel>
+                                    <c:ColorPicker x:Name="ShadowColor" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" ColorChanged="Any_Changed"/>
                                     <TextBlock Grid.Row="2" Text="Amount" Style="{StaticResource Label}"/>
                                     <DockPanel Grid.Row="2" Grid.Column="1">
                                         <TextBlock x:Name="ShadowVal" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"/>
@@ -212,13 +210,13 @@
                                         <TextBlock Text="minutes (yellow in between)" Foreground="{StaticResource Dim}" Margin="8,0,0,0"/>
                                     </StackPanel>
                                     <TextBlock Grid.Row="2" Text="Green" Style="{StaticResource Label}"/>
-                                    <DockPanel Grid.Row="2" Grid.Column="1"><Border x:Name="GreenSwatch" DockPanel.Dock="Right" Width="26" Height="26" CornerRadius="6" Margin="8,0,0,0"/><TextBox x:Name="GreenBox" VerticalAlignment="Center" TextChanged="Any_Changed"/></DockPanel>
+                                    <c:ColorPicker x:Name="GreenBox" Grid.Row="2" Grid.Column="1" VerticalAlignment="Center" ColorChanged="Any_Changed"/>
                                     <TextBlock Grid.Row="3" Text="Yellow" Style="{StaticResource Label}"/>
-                                    <DockPanel Grid.Row="3" Grid.Column="1"><Border x:Name="YellowSwatch" DockPanel.Dock="Right" Width="26" Height="26" CornerRadius="6" Margin="8,0,0,0"/><TextBox x:Name="YellowBox" VerticalAlignment="Center" TextChanged="Any_Changed"/></DockPanel>
+                                    <c:ColorPicker x:Name="YellowBox" Grid.Row="3" Grid.Column="1" VerticalAlignment="Center" ColorChanged="Any_Changed"/>
                                     <TextBlock Grid.Row="4" Text="Red" Style="{StaticResource Label}"/>
-                                    <DockPanel Grid.Row="4" Grid.Column="1"><Border x:Name="RedSwatch" DockPanel.Dock="Right" Width="26" Height="26" CornerRadius="6" Margin="8,0,0,0"/><TextBox x:Name="RedBox" VerticalAlignment="Center" TextChanged="Any_Changed"/></DockPanel>
-                                    <TextBlock Grid.Row="5" Text="Normal" Style="{StaticResource Label}"/>
-                                    <DockPanel Grid.Row="5" Grid.Column="1"><Border x:Name="NormalSwatch" DockPanel.Dock="Right" Width="26" Height="26" CornerRadius="6" Margin="8,0,0,0" BorderBrush="{StaticResource Line}" BorderThickness="1"/><TextBox x:Name="NormalBox" VerticalAlignment="Center" TextChanged="Any_Changed"/></DockPanel>
+                                    <c:ColorPicker x:Name="RedBox" Grid.Row="4" Grid.Column="1" VerticalAlignment="Center" ColorChanged="Any_Changed"/>
+                                    <TextBlock Grid.Row="5" Text="Text" Style="{StaticResource Label}"/>
+                                    <c:ColorPicker x:Name="NormalBox" Grid.Row="5" Grid.Column="1" VerticalAlignment="Center" ColorChanged="Any_Changed"/>
                                 </Grid>
                                 <CheckBox x:Name="FlashOn" Content="Flash red / yellow while over time" Margin="0,10,0,0" Checked="Any_Changed" Unchecked="Any_Changed"/>
                                 <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="Normal is used when colour change is off, and for time of day and count up."/>

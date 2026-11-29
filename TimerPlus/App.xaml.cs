@@ -40,6 +40,18 @@ public partial class App : Application
                     sb.AppendLine($"{mode,-7} {kind,-11} {sw.Elapsed.TotalMilliseconds / 10:0.0} ms/frame");
                 }
             }
+            // --bench out.txt <png folder>: glow samples at several amounts
+            if (e.Args.Length >= 3)
+                foreach (var amt in new[] { 0, 15, 40, 70, 100 })
+                {
+                    var gs = new Settings { Shadow = "glow", ShadowSize = amt, Width = 960, Height = 540 };
+                    foreach (var k in ClockKind.All) gs.Clock(k);
+                    var gr = new ClockRenderer(gs);
+                    gr.Render(new ClockEngine(gs).Face(ClockKind.Timer, 0));
+                    var bmp = System.Windows.Media.Imaging.BitmapSource.Create(960, 540, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null, gr.Buffer, 960 * 4);
+                    var enc = new System.Windows.Media.Imaging.PngBitmapEncoder(); enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+                    using var fs = File.Create(Path.Combine(e.Args[2], $"glow_{amt}.png")); enc.Save(fs);
+                }
             File.WriteAllText(e.Args[1], sb.ToString());
             Shutdown();
             return;

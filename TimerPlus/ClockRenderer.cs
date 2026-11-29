@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -145,10 +145,12 @@ public sealed class ClockRenderer
         // draw â€” only the area around the text (plus room for the shadow/glow) is rendered, then placed in the frame
         double sz = _s.ShadowSize / 100.0;
         var shadowColor = ClockEngine.Parse(_s.ShadowColor, Colors.Black);
-        bool fx = _s.Shadow is "shadow" or "glow";
-        double depth = _s.Shadow == "shadow" ? Math.Max(1, digitH * 0.06 * (0.3 + sz)) : 0;
-        double blur = Math.Max(2, digitH * (_s.Shadow == "glow" ? 0.22 : 0.12) * (0.3 + sz));
-        double penW = Math.Max(1, digitH * 0.05 * (0.4 + sz));
+        // Amount 0 = no edge at all; it then grows steadily: size, spread and strength all scale with the amount.
+        bool fx = _s.Shadow is "shadow" or "glow" && sz > 0.005;
+        double depth = _s.Shadow == "shadow" ? digitH * 0.09 * sz : 0;
+        double blur = Math.Max(1, digitH * (_s.Shadow == "glow" ? 0.20 : 0.10) * sz);
+        double penW = digitH * 0.035 * sz;
+        double strength = Math.Min(1.0, 0.25 + 0.75 * sz);
         Rect bounds = Rect.Empty;
         foreach (var (g, _) in fills) bounds.Union(g.Bounds);
         double padPx = 4 + (fx ? blur + depth + penW : 0);
@@ -184,7 +186,7 @@ public sealed class ClockRenderer
                 using (var dc = mv.RenderOpen())
                 {
                     dc.PushTransform(new TranslateTransform(-rx + depth * 0.7071, -ry + depth * 0.7071));
-                    var pen = _s.Shadow == "glow" ? new Pen(Brushes.White, penW * 2) { LineJoin = PenLineJoin.Round } : null;
+                    var pen = _s.Shadow == "glow" && penW > 0.3 ? new Pen(Brushes.White, penW * 2) { LineJoin = PenLineJoin.Round } : null;
                     foreach (var (g, _) in fills) dc.DrawGeometry(Brushes.White, pen, g);
                     dc.Pop();
                 }
@@ -194,7 +196,7 @@ public sealed class ClockRenderer
                 mrtb.CopyPixels(m, rw * 4, 0);
                 shade = BlurAlpha(m, rw, rh, blur / 2.0);
             }
-            Composite(text, shade, rw, rh, rx, ry, shadowColor, _s.Shadow == "glow" ? 1.0 : 0.85);
+            Composite(text, shade, rw, rh, rx, ry, shadowColor, (_s.Shadow == "glow" ? 1.0 : 0.85) * strength);
         }
         return Preview();
     }
@@ -267,7 +269,7 @@ public sealed class ClockRenderer
                 {
                     int i = (y * rw + x) * 4;
                     float ta = text[i + 3] / 255f;
-                    float sa = shade == null ? 0 : Math.Min(1f, shade[y * rw + x] * 1.6f) * op;   // a little denser than a plain blur
+                    float sa = shade == null ? 0 : Math.Min(1f, shade[y * rw + x] * 1.3f) * op;
                     // premultiplied "over": text on top of shadow
                     float oa = ta + sa * (1 - ta);
                     byte* d = dst + x * 4;

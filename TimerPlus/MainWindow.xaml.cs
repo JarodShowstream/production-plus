@@ -221,10 +221,10 @@ public partial class MainWindow : Window
     private void LoadUi()
     {
         Select(FontBox, _s.Font); SizeSlider.Value = _s.SizePct; Select(PosBox, _s.Position); Select(FormatBox, _s.Format);
-        Select(ShadowBox, _s.Shadow); ShadowColor.Text = _s.ShadowColor; ShadowSlider.Value = _s.ShadowSize;
+        Select(ShadowBox, _s.Shadow); ShadowColor.Hex = _s.ShadowColor; ShadowSlider.Value = _s.ShadowSize;
         ColorChangeOn.IsChecked = _s.ColorChange; FlashOn.IsChecked = _s.FlashOver;
         WarnBox.Text = _s.WarnAtMin.ToString(CultureInfo.InvariantCulture); DangerBox.Text = _s.DangerAtMin.ToString(CultureInfo.InvariantCulture);
-        GreenBox.Text = _s.ColorGreen; YellowBox.Text = _s.ColorYellow; RedBox.Text = _s.ColorRed; NormalBox.Text = _s.ColorNormal;
+        GreenBox.Hex = _s.ColorGreen; YellowBox.Hex = _s.ColorYellow; RedBox.Hex = _s.ColorRed; NormalBox.Hex = _s.ColorNormal;
         Select(ResBox, $"{_s.Width}x{_s.Height}"); Select(FpsBox, $"{_s.FrameRateN}/{_s.FrameRateD}");
         PortBox.Text = _s.RemotePort.ToString();
         UpdateLabels();
@@ -248,8 +248,6 @@ public partial class MainWindow : Window
     {
         SizeVal.Text = $"{SizeSlider.Value:0}%";
         ShadowVal.Text = $"{ShadowSlider.Value:0}";
-        void Sw(Border b, string hex) => b.Background = new SolidColorBrush(ClockEngine.Parse(hex, Colors.Transparent));
-        Sw(ShadowSwatch, ShadowColor.Text); Sw(GreenSwatch, GreenBox.Text); Sw(YellowSwatch, YellowBox.Text); Sw(RedSwatch, RedBox.Text); Sw(NormalSwatch, NormalBox.Text);
     }
 
     private static bool IsHex(string s) { try { ColorConverter.ConvertFromString(s); return true; } catch { return false; } }
@@ -257,15 +255,15 @@ public partial class MainWindow : Window
     private void ApplyNow()
     {
         _s.Font = TagOf(FontBox); _s.SizePct = SizeSlider.Value; _s.Position = TagOf(PosBox); _s.Format = TagOf(FormatBox);
-        _s.Shadow = TagOf(ShadowBox); if (IsHex(ShadowColor.Text)) _s.ShadowColor = ShadowColor.Text.Trim(); _s.ShadowSize = ShadowSlider.Value;
+        _s.Shadow = TagOf(ShadowBox); if (IsHex(ShadowColor.Hex)) _s.ShadowColor = ShadowColor.Hex; _s.ShadowSize = ShadowSlider.Value;
         _s.ColorChange = ColorChangeOn.IsChecked == true; _s.FlashOver = FlashOn.IsChecked == true;
         var inv = CultureInfo.InvariantCulture;
         if (double.TryParse(WarnBox.Text, NumberStyles.Float, inv, out var w) && w >= 0) _s.WarnAtMin = w;
         if (double.TryParse(DangerBox.Text, NumberStyles.Float, inv, out var d) && d >= 0) _s.DangerAtMin = d;
-        if (IsHex(GreenBox.Text)) _s.ColorGreen = GreenBox.Text.Trim();
-        if (IsHex(YellowBox.Text)) _s.ColorYellow = YellowBox.Text.Trim();
-        if (IsHex(RedBox.Text)) _s.ColorRed = RedBox.Text.Trim();
-        if (IsHex(NormalBox.Text)) _s.ColorNormal = NormalBox.Text.Trim();
+        if (IsHex(GreenBox.Hex)) _s.ColorGreen = GreenBox.Hex;
+        if (IsHex(YellowBox.Hex)) _s.ColorYellow = YellowBox.Hex;
+        if (IsHex(RedBox.Hex)) _s.ColorRed = RedBox.Hex;
+        if (IsHex(NormalBox.Hex)) _s.ColorNormal = NormalBox.Hex;
         var res = TagOf(ResBox).Split('x'); _s.Width = int.Parse(res[0]); _s.Height = int.Parse(res[1]);
         var fr = TagOf(FpsBox).Split('/'); _s.FrameRateN = int.Parse(fr[0]); _s.FrameRateD = int.Parse(fr[1]);
         if (int.TryParse(PortBox.Text, out var port) && port is > 1024 and < 65535) _s.RemotePort = port;
@@ -429,8 +427,9 @@ public partial class MainWindow : Window
         try
         {
             await using var link = await CompanionLink.ConnectAsync(CompanionLink.FindPort());
-            await link.InstallModule(await File.ReadAllBytesAsync(tgz));
-            CompStatus.Text = "Module installed. In Companion it's listed under Connections as Showstream: Production+.";
+            bool live = await link.InstallModule(await File.ReadAllBytesAsync(tgz));
+            if (live) CompStatus.Text = "Module installed. In Companion it's listed under Connections as Showstream: Production+.";
+            else MessageBox.Show(this, "The module is installed in Companion's modules folder.\n\nRestart Companion (quit it from the tray icon and open it again) so it loads Showstream: Production+.", "Timer+", MessageBoxButton.OK, MessageBoxImage.Information);
             await Task.Delay(1200);
         }
         catch (Exception ex) { MessageBox.Show(this, "Couldn't install the module:\n\n" + ex.Message, "Timer+", MessageBoxButton.OK, MessageBoxImage.Warning); }
@@ -457,12 +456,17 @@ public partial class MainWindow : Window
         {
             await using var link = await CompanionLink.ConnectAsync(port);
             // the page needs the module's actions: install it first if it isn't there yet
-            if (!CompanionLink.InstalledModuleVersions().Contains(PackageVersion(tgz))) await link.InstallModule(await File.ReadAllBytesAsync(tgz));
+            if (!CompanionLink.InstalledModuleVersions().Contains(PackageVersion(tgz)) && !await link.InstallModule(await File.ReadAllBytesAsync(tgz)))
+            {
+                MessageBox.Show(this, "The module was copied into Companion's modules folder. Restart Companion, then press this button again to add the page.", "Timer+", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
             string label = await link.ImportPage(await File.ReadAllBytesAsync(page), target);
             CompStatus.Text = $"The Timer+ page is on page {target}, using the '{label}' connection.";
             CompPage.Text = "";
             await Task.Delay(1500);
         }
+        catch (NotSupportedException ex) { MessageBox.Show(this, ex.Message, "Timer+", MessageBoxButton.OK, MessageBoxImage.Information); CompanionFolder_Click(this, new RoutedEventArgs()); }
         catch (Exception ex) { MessageBox.Show(this, "Couldn't add the page:\n\n" + ex.Message, "Timer+", MessageBoxButton.OK, MessageBoxImage.Warning); }
         finally { _compBusy = false; await CompRefresh(); }
     }

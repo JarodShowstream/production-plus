@@ -151,8 +151,66 @@ public sealed class CompanionLink : IAsyncDisposable
 
     // ===================================================================== the two jobs
 
-    /// <summary>Install (or update) the Production+ module from its .tgz package. Companion loads it straight away.</summary>
-    public Task InstallModule(byte[] tgz) => Upload("connections.modulesManager.bundleUpload", "showstream-productionplus.tgz", tgz);
+    // Companion has moved its upload procedures between versions; try each known route.
+    static readonly string[] ModuleUploadRoutes =
+    {
+        "connections.modulesManager.bundleUpload",   // 4.1
+        "connections.modulesManager.moduleUpload",
+        "connections.modulesManager.upload",
+        "modulesManager.bundleUpload",
+        "modules.bundleUpload",
+        "instances.modulesManager.bundleUpload",
+    };
+
+    static bool IsMissingRoute(Exception ex) => ex.Message.Contains("procedure on path", StringComparison.OrdinalIgnoreCase) || ex.Message.Contains("No \"", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Install (or update) the Production+ module from its .tgz package. Returns true when Companion took it live;
+    /// false when it was copied into Companion's modules folder instead (Companion then needs a restart).
+    /// </summary>
+    public async Task<bool> InstallModule(byte[] tgz)
+    {
+        Exception? last = null;
+        foreach (var route in ModuleUploadRoutes)
+        {
+            try { await Upload(route, "showstream-productionplus.tgz", tgz); return true; }
+            catch (Exception ex) when (IsMissingRoute(ex)) { last = ex; }
+        }
+        InstallModuleToFolder(tgz);
+        return false;
+    }
+
+    /// <summary>
+    /// Fallback for Companion versions without a known upload route: unpack the package into Companion's user
+    /// modules folder (%APPDATA%\companion\modules\&lt;id&gt;-&lt;version&gt;), which Companion scans when it starts.
+    /// </summary>
+    public static string InstallModuleToFolder(byte[] tgz)
+    {
+        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "companion", "modules");
+        Directory.CreateDirectory(root);
+        string tmp = Path.Combine(Path.GetTempPath(), "prodplus-module-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tmp);
+        try
+        {
+            using (var gz = new System.IO.Compression.GZipStream(new MemoryStream(tgz), System.IO.Compression.CompressionMode.Decompress))
+                System.Formats.Tar.TarFile.ExtractToDirectory(gz, tmp, overwriteFiles: true);
+            var pkg = Directory.GetDirectories(tmp).FirstOrDefault() ?? throw new InvalidDataException("Empty module package.");
+            using var man = JsonDocument.Parse(File.ReadAllText(Path.Combine(pkg, "companion", "manifest.json")));
+            string id = man.RootElement.GetProperty("id").GetString()!, ver = man.RootElement.GetProperty("version").GetString()!;
+            var dest = Path.Combine(root, $"{id}-{ver}");
+            if (Directory.Exists(dest)) Directory.Delete(dest, true);
+            CopyDir(pkg, dest);
+            return dest;
+        }
+        finally { try { Directory.Delete(tmp, true); } catch { } }
+    }
+
+    static void CopyDir(string from, string to)
+    {
+        Directory.CreateDirectory(to);
+        foreach (var f in Directory.GetFiles(from)) File.Copy(f, Path.Combine(to, Path.GetFileName(f)), true);
+        foreach (var d in Directory.GetDirectories(from)) CopyDir(d, Path.Combine(to, Path.GetFileName(d)));
+    }
 
     /// <summary>Existing connections: id → (module type, label).</summary>
     public async Task<Dictionary<string, (string type, string label)>> Connections()
@@ -177,7 +235,12 @@ public sealed class CompanionLink : IAsyncDisposable
         string importedId = page["instances"]!.AsObject().First().Key;
         var existing = (await Connections()).FirstOrDefault(c => c.Value.type == ModuleId);
 
-        var prepared = await Upload("importExport.prepareImport", "Timer+ page.companionconfig", pageFile);
+        JsonNode? prepared;
+        try { prepared = await Upload("importExport.prepareImport", "Timer+ page.companionconfig", pageFile); }
+        catch (Exception ex) when (IsMissingRoute(ex))
+        {
+            throw new NotSupportedException("This version of Companion doesn't accept pages from other apps. Import \"Timer+ page.companionconfig\" from the Companion files folder in Companion's Import / Export tab instead.", ex);
+        }
         // complete returns [error, summary]
         if (prepared is JsonArray arr && arr.Count > 0 && arr[0] is JsonValue ev && ev.TryGetValue<string>(out var err) && !string.IsNullOrEmpty(err))
             throw new InvalidOperationException("Companion rejected the page: " + err);
