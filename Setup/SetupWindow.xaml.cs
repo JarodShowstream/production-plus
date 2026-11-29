@@ -68,7 +68,7 @@ namespace PptSetup
             HeadTitle.Text = AppName;
             HeadSub.Text = Tagline;
             ChkLaunch.Content = "Launch " + AppName + " when setup finishes";
-            NdiAppName.Text = AppName;
+            NdiAppName.Text = "";
 
             if (_uninstall)
             {
@@ -85,7 +85,10 @@ namespace PptSetup
             {
                 PathBox.Text = _argDir ?? ExistingInstallDir() ?? DefaultDir;
                 if (ExistingInstallDir() != null) { BtnGo.Content = "Update"; HeadSub.Text = $"Update {AppName} to version " + Version; }
-                NdiWarn.Visibility = NdiInstalled() ? Visibility.Collapsed : Visibility.Visible;
+                var missing = Deps.Missing();
+                NdiWarn.Visibility = missing.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+                ChkDeps.Content = "Also install " + string.Join(" and ", missing.Select(d => d.Name)) + (missing.Length > 1 ? " (both needed)" : " (needed)");
+                ChkDeps.IsChecked = !args.Any(a => a.Equals("/nodeps", StringComparison.OrdinalIgnoreCase));
                 var legacy = FoundLegacy();
                 if (legacy.Length > 0)
                 {
@@ -192,6 +195,7 @@ namespace PptSetup
             {
                 if (_stage == Stage.Done && !_uninstall && ChkLaunch.IsChecked == true && _installedDir != null)
                 {
+                    Deps.RefreshEnvironment();
                     try { Process.Start(new ProcessStartInfo(Path.Combine(_installedDir, ExeName)) { WorkingDirectory = _installedDir, UseShellExecute = true }); } catch { }
                 }
                 Close();
@@ -215,7 +219,9 @@ namespace PptSetup
                     var dir = PathBox.Text.Trim();
                     bool desktop = ChkDesktop.IsChecked == true;
                     _removeOld = ChkRemoveOld.Visibility == Visibility.Visible && ChkRemoveOld.IsChecked == true;
+                    bool deps = NdiWarn.Visibility == Visibility.Visible && ChkDeps.IsChecked == true;
                     await Task.Run(() => DoInstall(dir, desktop));
+                    if (deps) _depsNote = await Task.Run(() => InstallDeps());
                     _installedDir = dir;
                 }
             }
@@ -245,9 +251,39 @@ namespace PptSetup
             {
                 ProgTitle.Text = $"{AppName} is installed";
                 ProgDetail.Text = "Find it in the Start menu" + (ChkDesktop.IsChecked == true ? " or on your desktop." : ".");
+                if (_depsNote != null) { ProgDetail.Text = _depsNote; ProgDetail.TextWrapping = TextWrapping.Wrap; ProgDetail.TextTrimming = TextTrimming.None; ProgDetail.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0xC7, 0x8A)); }
                 BtnGo.Content = ChkLaunch.IsChecked == true ? $"Launch {AppName}" : "Finish";
             }
             if (_silent) Close();
+        }
+
+        string _depsNote;
+
+        /// <summary>Download, verify and install the missing runtimes (one admin prompt). Returns a note for the user, or null.</summary>
+        string InstallDeps()
+        {
+            var missing = Deps.Missing();
+            if (missing.Length == 0) return null;
+            var tmp = Path.Combine(Path.GetTempPath(), "ProductionPlusSetup");
+            var ready = new System.Collections.Generic.List<(Deps.Dep, string)>();
+            var notes = new System.Collections.Generic.List<string>();
+            foreach (var d in missing)
+            {
+                try
+                {
+                    Report(0.0, "Downloading " + d.Name + "…");
+                    ready.Add((d, Deps.Download(d, tmp, f => Report(f, "Downloading " + d.Name + "… " + (int)(f * 100) + "%"))));
+                }
+                catch (Exception ex) { notes.Add("Couldn't download " + d.Name + " (" + (ex.InnerException?.Message ?? ex.Message) + ")."); }
+            }
+            if (ready.Count > 0)
+            {
+                Report(1.0, "Installing " + string.Join(" and ", ready.Select(r => r.Item1.Name)) + "… (approve the Windows prompt)");
+                var r2 = Deps.InstallElevated(ready);
+                if (r2 != null) notes.Add(r2);
+            }
+            try { Directory.Delete(tmp, true); } catch { }
+            return notes.Count == 0 ? null : AppName + " is installed. " + string.Join(" ", notes);
         }
 
         // ------------------------------------------------------------ install

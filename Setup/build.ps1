@@ -1,4 +1,4 @@
-# Builds an installer:  build.ps1 [-Product ProductionPlus|PPTPlus|PlaceholderPlus|PromptPlus] [-SkipPublish]
+﻿# Builds an installer:  build.ps1 [-Product ProductionPlus|PPTPlus|PlaceholderPlus|PromptPlus] [-SkipPublish]
 #  ProductionPlus = the whole suite (launcher + PPT+ + Placeholder+ + Prompt+ + Timer+) in one installer, sharing one runtime.
 #  1. publishes the app(s) as a self-contained folder (<dist>\app)
 #  2. builds the small uninstaller
@@ -19,6 +19,12 @@ $p = @{
 }[$Product]
 if (-not $p) { throw "Unknown product $Product" }
 $dist = Join-Path $root $p.Dist
+
+# the Whisper voice model (PPT+ and Prompt+ voice follow) is too big for git: fetch it so every installer includes it
+if ($Product -in "ProductionPlus","PPTPlus","PromptPlus" -and -not (Test-Path "$root\PromptPlus\Models\ggml-base.en.bin")) {
+    & "$root\tools\get-whisper-model.ps1"
+    if (-not (Test-Path "$root\PromptPlus\Models\ggml-base.en.bin")) { throw "Whisper model download failed" }
+}
 New-Item -ItemType Directory -Force $dist | Out-Null
 
 if (-not $SkipPublish) {

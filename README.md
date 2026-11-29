@@ -13,6 +13,13 @@ prompting and timers, with one launcher, one installer and a Bitfocus Companion 
 | **Companion module** | `ProdPlusCompanion/` | `showstream-productionplus` for Companion 4.x: controls Timer+, PPT+ and Prompt+. Self-contained, no npm. Includes the Timer+ page |
 | **Installer** | `Setup/` | One installer for the whole suite, sharing a single .NET runtime |
 
+## Install
+
+Download **Production-Plus-Setup.exe** from the [latest release](https://github.com/JarodShowstream/production-plus/releases/latest) and run it.
+It installs the whole suite with the Whisper voice model included. If they're missing, it also installs the
+**NDI Runtime** and the **Microsoft Visual C++ runtime**, downloaded from the publishers' sites and signature-checked,
+with one admin prompt.
+
 ## Build
 
 Requirements: Windows, .NET 10 SDK, Python 3 (for packing the Companion module), Node 22 (for building the Timer+ page), and the NDI runtime to run the apps.
@@ -26,6 +33,8 @@ Requirements: Windows, .NET 10 SDK, Python 3 (for packing the Companion module),
 ```
 
 Single-app installers: `-Product PPTPlus | PlaceholderPlus | PromptPlus`.
+
+Releases: push a tag such as `v1.0.1`. GitHub Actions (`.github/workflows/release.yml`) builds the installer and attaches it to the release.
 
 ## Companion
 

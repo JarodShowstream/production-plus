@@ -44,11 +44,13 @@
             <CheckBox x:Name="ChkLaunch" Content="Launch PPT+ when setup finishes" IsChecked="True"/>
             <CheckBox x:Name="ChkRemoveOld" Visibility="Collapsed" IsChecked="False"/>
             <Border x:Name="NdiWarn" Background="#2A1E14" BorderBrush="#7A4A1E" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,14,0,0" Visibility="Collapsed">
-                <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="#FFC78A">
-                    NDI Runtime was not found on this PC. <Run x:Name="NdiAppName" Text="PPT+"/> needs it to send NDI. Install
-                    <Hyperlink NavigateUri="https://ndi.video/tools/" RequestNavigate="Link_Navigate" Foreground="#FFD9A8">NDI Tools</Hyperlink>
-                    (free), which includes the runtime.
-                </TextBlock>
+                <StackPanel>
+                    <CheckBox x:Name="ChkDeps" IsChecked="True" Foreground="#FFC78A"/>
+                    <TextBlock x:Name="DepsHint" TextWrapping="Wrap" FontSize="11.5" Foreground="#C9A27A" Margin="26,4,0,0">
+                        Downloaded from the publishers' official sites and checked before installing. Windows asks once for administrator permission.
+                        <Run x:Name="NdiAppName" Text=""/>
+                    </TextBlock>
+                </StackPanel>
             </Border>
         </StackPanel>
 

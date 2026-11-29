@@ -1,0 +1,62 @@
+# Builds the one-click Production+ installer on Windows and attaches it to a GitHub Release.
+# Push a tag like v1.0.1 (or run it by hand from the Actions tab) to publish a new release.
+name: Build installer
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache the Whisper model
+        uses: actions/cache@v4
+        with:
+          path: PromptPlus/Models/ggml-base.en.bin
+          key: whisper-ggml-base-en-v1
+
+      - name: Build the installer
+        shell: pwsh
+        run: ./Setup/build.ps1 -Product ProductionPlus
+
+      - name: Name the installer for download
+        shell: pwsh
+        run: Copy-Item "dist_prod/Production+ Setup.exe" "Production-Plus-Setup.exe"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Production-Plus-Setup
+          path: Production-Plus-Setup.exe
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Production-Plus-Setup.exe
+          generate_release_notes: true
+          body: |
+            **Download `Production-Plus-Setup.exe` below and run it.** That's it.
+
+            It installs the whole suite (Production+ launcher, PPT+, Placeholder+, Prompt+, Timer+) and the Companion module files.
+            If the PC is missing the **NDI Runtime** or the **Microsoft Visual C++ runtime**, setup downloads them from
+            NDI's and Microsoft's official sites, checks their signatures and installs them (Windows asks once for admin permission).
+            The Whisper voice model for voice follow is included.
