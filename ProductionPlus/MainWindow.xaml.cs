@@ -206,4 +206,24 @@ public partial class MainWindow : Window
         }
         finally { _updating = false; }
     }
+
+    // ------------------------------------------------------------ Companion module (same as Timer+)
+    private async void Companion_Click(object sender, RoutedEventArgs e)
+    {
+        var dir = Path.Combine(AppContext.BaseDirectory, "Companion");
+        var tgz = Directory.Exists(dir) ? Directory.GetFiles(dir, CompanionLink.ModuleId + "-*.tgz").OrderBy(f => f).LastOrDefault() : null;
+        if (tgz == null) { MessageBox.Show(this, "The Companion module files aren't in this install.", "Production+"); return; }
+        CompanionBtn.IsEnabled = false;
+        try
+        {
+            await using var link = await CompanionLink.ConnectAsync(CompanionLink.FindPort());
+            bool live = await link.InstallModule(await File.ReadAllBytesAsync(tgz));
+            MessageBox.Show(this, live
+                ? "The Production+ module is installed. In Companion add the connection Showstream: Production+ (or use Timer+ to add the Timer+ page)."
+                : "The module is installed in Companion's modules folder.\n\nRestart Companion (quit it from the tray icon and open it again) so it loads Showstream: Production+.",
+                "Production+", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex) { MessageBox.Show(this, "Couldn't install the module:\n\n" + ex.Message, "Production+", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        finally { CompanionBtn.IsEnabled = true; }
+    }
 }
