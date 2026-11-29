@@ -619,6 +619,14 @@ public partial class MainWindow : Window, IAppHost
                 ChangeSpeed((e.Key == Key.Down ? 1 : -1) * (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 50 : 10), play: true);
                 e.Handled = true; return;
             }
+            // QPrompt-style: Page Up/Down skip a screen, Ctrl+Page Up/Down jump between sections, Ctrl+P pauses
+            if (e.Key is Key.PageUp or Key.PageDown)
+            {
+                int dir = e.Key == Key.PageDown ? 1 : -1;
+                if (ctrl) Out?.Section(dir); else Out?.Page(dir);
+                e.Handled = true; return;
+            }
+            if (ctrl && e.Key == Key.P) { Out?.SetAuto(false, null); e.Handled = true; return; }
         }
         if (ctrl && e.Key == Key.S) { SaveScript(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)); e.Handled = true; return; }
         if (ctrl && e.Key == Key.O) { Open_Click(this, new RoutedEventArgs()); e.Handled = true; return; }
