@@ -15,5 +15,4 @@ ProdPlusCompanion/*.tgz
 *.log
 
 # rendered at build time by tools/phil
-CamPlus/Assets/phil_loop.zip
 tools/phil/out/
