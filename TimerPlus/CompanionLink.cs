@@ -233,7 +233,15 @@ public sealed class CompanionLink : IAsyncDisposable
     /// <summary>Existing connections: id → (module type, label).</summary>
     public async Task<Dictionary<string, (string type, string label)>> Connections()
     {
-        var list = await First("connections.watch");
+        // "connections" in Companion 4.1; other versions call them "instances". If neither answers, return none:
+        // the page import then creates the Production+ connection itself.
+        JsonNode? list = null;
+        foreach (var route in new[] { "connections.watch", "instances.watch" })
+        {
+            try { list = await First(route); break; }
+            catch (Exception ex) when (IsMissingRoute(ex)) { }
+        }
+        if (list == null) return new Dictionary<string, (string type, string label)>();
         var map = new Dictionary<string, (string, string)>();
         // first value is [{ type: "init", info: { id: { instance_type, label, … } } }]
         var info = list?.AsArray().FirstOrDefault(x => x?["type"]?.GetValue<string>() == "init")?["info"]?.AsObject();
