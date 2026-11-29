@@ -210,14 +210,14 @@ public partial class MainWindow : Window
     // ------------------------------------------------------------ Companion module (same as Timer+)
     private async void Companion_Click(object sender, RoutedEventArgs e)
     {
-        var dir = Path.Combine(AppContext.BaseDirectory, "Companion");
-        var tgz = Directory.Exists(dir) ? Directory.GetFiles(dir, CompanionLink.ModuleId + "-*.tgz").OrderBy(f => f).LastOrDefault() : null;
+        var dir = System.IO.Path.Combine(AppContext.BaseDirectory, "Companion");
+        var tgz = System.IO.Directory.Exists(dir) ? System.IO.Directory.GetFiles(dir, CompanionLink.ModuleId + "-*.tgz").OrderBy(f => f).LastOrDefault() : null;
         if (tgz == null) { MessageBox.Show(this, "The Companion module files aren't in this install.", "Production+"); return; }
         CompanionBtn.IsEnabled = false;
         try
         {
             await using var link = await CompanionLink.ConnectAsync(CompanionLink.FindPort());
-            bool live = await link.InstallModule(await File.ReadAllBytesAsync(tgz));
+            bool live = await link.InstallModule(await System.IO.File.ReadAllBytesAsync(tgz));
             MessageBox.Show(this, live
                 ? "The Production+ module is installed. In Companion add the connection Showstream: Production+ (or use Timer+ to add the Timer+ page)."
                 : "The module is installed in Companion's modules folder.\n\nRestart Companion (quit it from the tray icon and open it again) so it loads Showstream: Production+.",
