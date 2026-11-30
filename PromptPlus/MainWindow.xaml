@@ -356,6 +356,8 @@
                 <Grid x:Name="PmViewArea" Background="Black" Cursor="SizeNS" ClipToBounds="True"
                       MouseLeftButtonDown="PmView_Down" MouseMove="PmView_Move" MouseLeftButtonUp="PmView_Up" SizeChanged="PmView_SizeChanged">
                     <Image x:Name="PromptView" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <!-- paused: the script is edited right here, laid over the prompter picture in its font and size -->
+                    <Border x:Name="PmEditHost" HorizontalAlignment="Left" VerticalAlignment="Top" Cursor="IBeam" ClipToBounds="True" Visibility="Collapsed"/>
                     <Canvas x:Name="PmMarginCanvas">
                         <Rectangle x:Name="PmShadeTop" Fill="#99000000" IsHitTestVisible="False" Visibility="Collapsed"/>
                         <Rectangle x:Name="PmShadeBottom" Fill="#99000000" IsHitTestVisible="False" Visibility="Collapsed"/>
@@ -373,15 +375,6 @@
                         <TextBlock x:Name="PmMarginText" FontWeight="SemiBold" FontSize="15"/>
                     </Border>
                 </Grid>
-                <Border x:Name="PmEditPanel" Grid.Column="1" Width="560" Background="#18181C" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0"
-                        Padding="14" Visibility="Collapsed" Cursor="Arrow">
-                    <DockPanel>
-                        <TextBlock DockPanel.Dock="Top" Text="EDIT SCRIPT · PAUSED" Style="{StaticResource Section}"/>
-                        <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Hint}" Margin="0,8,0,0"
-                                   Text="Changes go to air as you type. Esc leaves the editor; then Space or a click on the picture runs again (F5 works anywhere)."/>
-                        <Border x:Name="PmEditHost" CornerRadius="8" BorderBrush="{StaticResource Line}" BorderThickness="1" Background="#111114" ClipToBounds="True"/>
-                    </DockPanel>
-                </Border>
             </Grid>
             <Border Grid.Row="0" Background="#E6121215" Padding="18,10" Cursor="Arrow">
                 <DockPanel>
@@ -414,8 +407,6 @@
             <Border Grid.Row="2" Background="#E6121215" Padding="18,8" Cursor="Arrow">
                 <StackPanel>
                     <DockPanel Margin="0,0,0,6">
-                        <CheckBox x:Name="PmOpenHere" DockPanel.Dock="Right" Content="Open Prompt+ here" VerticalAlignment="Center" Margin="16,0,0,0" Focusable="False" Click="PmOptions_Click"
-                                  ToolTip="Start Prompt+ in this prompter view (F9 switches to the full editor)"/>
                         <CheckBox x:Name="PmShade" DockPanel.Dock="Right" Content="Shade outside the reading line" VerticalAlignment="Center" Margin="16,0,0,0" Focusable="False" Click="PmOptions_Click"/>
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="Size" Foreground="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,8,0"/>

@@ -73,7 +73,6 @@ public partial class MainWindow : Window, IAppHost
         Loaded += async (_, _) =>
         {
             UpdateDocInfo(); await StartEngine(); _uiTimer.Start(); _autosave.Start();
-            if (_s.OpenInPromptMode && !Environment.GetCommandLineArgs().Contains("--background")) SetPromptMode(true);   // like QPrompt: straight to the prompter
         };
         Closing += OnClosing;
     }
@@ -384,7 +383,7 @@ public partial class MainWindow : Window, IAppHost
 
     private PromptOutput? Out => _engine?.Output;
 
-    private void Play_Click(object sender, RoutedEventArgs e) => Out?.TogglePlay();
+    private void Play_Click(object sender, RoutedEventArgs e) => SetPromptMode(true);
     private void Top_Click(object sender, RoutedEventArgs e) => Out?.Top();
     private void PrevSection_Click(object sender, RoutedEventArgs e) => Out?.Section(-1);
     private void NextSection_Click(object sender, RoutedEventArgs e) => Out?.Section(1);
@@ -410,7 +409,7 @@ public partial class MainWindow : Window, IAppHost
     {
         int notches = e.Delta / 120;
         if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) Out?.FontStep(Math.Sign(notches));
-        else ChangeSpeed(notches * 10);
+        else for (int i = 0; i < Math.Abs(notches); i++) Out?.Line(-Math.Sign(notches));   // edit mode: the wheel moves the text, it doesn't run it
         e.Handled = true;
     }
 
@@ -471,7 +470,7 @@ public partial class MainWindow : Window, IAppHost
         _pmSyncing = true;
         PmSize.Value = SizeSlider.Value; PmSpacing.Value = SpacingSlider.Value;
         PmWidth.Value = 100 - _s.PrompterSideMargin / (_s.OutputWidth * 0.4) * 100;
-        PmOpenHere.IsChecked = _s.OpenInPromptMode; PmShade.IsChecked = _s.ShadeReadingRegion;
+        PmShade.IsChecked = _s.ShadeReadingRegion;
         _pmSyncing = false;
     }
     private void PmSize_Changed(object sender, RoutedPropertyChangedEventArgs<double> e) { if (!_pmSyncing) SizeSlider.Value = e.NewValue; UpdateMarginHandles(); }
@@ -486,7 +485,7 @@ public partial class MainWindow : Window, IAppHost
     }
     private void PmOptions_Click(object sender, RoutedEventArgs e)
     {
-        _s.OpenInPromptMode = PmOpenHere.IsChecked == true; _s.ShadeReadingRegion = PmShade.IsChecked == true;
+        _s.ShadeReadingRegion = PmShade.IsChecked == true;
         _s.Save(); UpdateMarginHandles(); Keyboard.Focus(PromptMode);
     }
 
@@ -514,7 +513,7 @@ public partial class MainWindow : Window, IAppHost
         _promptMode = on;
         PromptMode.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         if (on) { SyncPmBar(); Keyboard.ClearFocus(); PromptMode.Focus(); Keyboard.Focus(PromptMode); }
-        else { ShowEditPanel(false, 0); if (_fullScreen) SetFullScreen(false); }
+        else { ShowEditPanel(false, 0); if (_fullScreen) SetFullScreen(false); Out?.SetAuto(false, null); }   // the prompter only runs in prompter mode
         ApplyPreviewMode();
         UpdateUi();
     }
@@ -587,7 +586,7 @@ public partial class MainWindow : Window, IAppHost
         e.Handled = true;
     }
 
-    private void PmView_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateMarginHandles();
+    private void PmView_SizeChanged(object sender, SizeChangedEventArgs e) { UpdateMarginHandles(); LayoutEditOverlay(); }
 
     // ---- draggable prompter margins (Prompter view only)
     private string? _marginDrag;
@@ -660,29 +659,84 @@ public partial class MainWindow : Window, IAppHost
         e.Handled = true;
     }
 
-    // ---- edit the script while paused
+    // ---- edit the script while paused, right on the prompter picture
+    private (FontFamily font, double size, Brush fg, Brush bg, Thickness pad, double lineH, ScrollBarVisibility bar, Thickness page)? _edSaved;
+    private double _edScrollStart;
+
     private void ShowEditPanel(bool on, int para)
     {
         if (on == _pmEditShown) return;
         _pmEditShown = on;
         if (on)
         {
+            _edSaved = (Editor.FontFamily, Editor.FontSize, Editor.Foreground, Editor.Background, Editor.Padding, Editor.Document.LineHeight, Editor.VerticalScrollBarVisibility, Editor.Document.PagePadding);
             EditorHost.Child = null; PmEditHost.Child = Editor;
-            PmEditPanel.Visibility = Visibility.Visible;
-            var flat = ScriptIO.Flat(Editor.Document);
-            if (para >= 0 && para < flat.Count)
-            {
-                Editor.CaretPosition = flat[para].ContentStart;
-                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => flat[para].BringIntoView());
-            }
+            PmEditHost.Visibility = Visibility.Visible;
+            _edLayoutKey = ""; _edAlignPara = para;
+            LayoutEditOverlay();
         }
         else
         {
+            // if the script was scrolled while paused, carry on from the line now at the reading line
+            if (Math.Abs(Editor.VerticalOffset - _edScrollStart) > 2 && PmEditHost.Height > 0)
+            {
+                var pos = Editor.GetPositionFromPoint(new Point(PmEditHost.Width / 2, _s.ReadingLine * PmEditHost.Height), true);
+                int idx = pos?.Paragraph is { } p ? ScriptIO.Flat(Editor.Document).IndexOf(p) : -1;
+                if (idx >= 0)
+                {
+                    if (_scriptTimer.IsEnabled) { _scriptTimer.Stop(); PushScript(); }
+                    Out?.JumpToParagraph(idx); _lastFollowPara = idx;
+                }
+            }
             if (Editor.IsKeyboardFocusWithin && _promptMode) Keyboard.Focus(PromptMode);
-            PmEditHost.Child = null; EditorHost.Child = Editor;
-            PmEditPanel.Visibility = Visibility.Collapsed;
+            PmEditHost.Child = null; PmEditHost.Visibility = Visibility.Collapsed;
+            if (_edSaved is { } s)
+            {
+                Editor.FontFamily = s.font; Editor.FontSize = s.size; Editor.Foreground = s.fg; Editor.Background = s.bg;
+                Editor.Padding = s.pad; Editor.Document.LineHeight = s.lineH; Editor.VerticalScrollBarVisibility = s.bar; Editor.Document.PagePadding = s.page;
+            }
+            EditorHost.Child = Editor;
         }
     }
+
+    /// <summary>Size and style the editor to match the prompter picture: same font, size, spacing, margins and colours.</summary>
+    private string _edLayoutKey = "";
+    private int _edAlignPara = -1;
+
+    private void LayoutEditOverlay()
+    {
+        if (!_pmEditShown || PromptView.Source == null || PromptView.ActualWidth < 2) return;
+        var tl = PromptView.TranslatePoint(new Point(0, 0), PmViewArea);
+        double w = PromptView.ActualWidth, h = PromptView.ActualHeight, sc = h / _s.OutputHeight;
+        double fs = (Out?.CurrentStyle.FontSize ?? _s.FontSize) * sc, m = LiveMargin * PromptView.ActualWidth / _s.OutputWidth;
+        string key = $"{tl.X:0}|{tl.Y:0}|{w:0}|{h:0}|{fs:0.0}|{m:0}|{_s.Font}|{_s.LineSpacing}|{_s.TextColor}|{_s.BackColor}";
+        if (key == _edLayoutKey) return;
+        _edLayoutKey = key;
+        PmEditHost.Margin = new Thickness(tl.X, tl.Y, 0, 0); PmEditHost.Width = w; PmEditHost.Height = h;
+        PmEditHost.Background = new SolidColorBrush(Parse(_s.BackColor, Colors.Black));
+        Editor.FontFamily = new FontFamily(_s.Font); Editor.FontSize = Math.Max(6, fs);
+        Editor.Foreground = new SolidColorBrush(Parse(_s.TextColor, Colors.White)); Editor.Background = Brushes.Transparent;
+        // lead-in above the first line and run-out below the last, like the prompter, so any line can sit on the reading line
+        Editor.Padding = new Thickness(0);
+        Editor.Document.PagePadding = new Thickness(m, Math.Max(0, _s.ReadingLine * h - fs * 0.85), m, h * (1 - _s.ReadingLine));
+        Editor.Document.LineHeight = Math.Max(6, fs * _s.LineSpacing);
+        Editor.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
+        // first layout after pausing: put the paused paragraph on the reading line, where the prompter had it
+        int para = _edAlignPara; _edAlignPara = -1;
+        var flat = ScriptIO.Flat(Editor.Document);
+        if (para >= 0 && para < flat.Count)
+        {
+            Editor.CaretPosition = flat[para].ContentStart;
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+            {
+                var r = flat[para].ContentStart.GetCharacterRect(LogicalDirection.Forward);
+                if (!r.IsEmpty) Editor.ScrollToVerticalOffset(Math.Max(0, Editor.VerticalOffset + r.Top - _s.ReadingLine * PmEditHost.Height + r.Height * 0.2));
+                Dispatcher.BeginInvoke(DispatcherPriority.Background, () => _edScrollStart = Editor.VerticalOffset);
+            });
+        }
+    }
+
+    private static Color Parse(string hex, Color fallback) { try { return (Color)ColorConverter.ConvertFromString(hex); } catch { return fallback; } }
 
     // ================================================================ find (Ctrl+F)
     private List<(TextPointer start, TextPointer end, int para)> _hits = new();
@@ -809,9 +863,9 @@ public partial class MainWindow : Window, IAppHost
         if (ctrl && e.Key == Key.N) { New_Click(this, new RoutedEventArgs()); e.Handled = true; return; }
         switch (e.Key)
         {
-            case Key.F5: Out?.TogglePlay(); e.Handled = true; return;
-            case Key.F6: ChangeSpeed(-10); e.Handled = true; return;
-            case Key.F7: ChangeSpeed(10); e.Handled = true; return;
+            case Key.F5: if (_promptMode) RunStop(); e.Handled = true; return;
+            case Key.F6: if (_promptMode) StepBy(-1); e.Handled = true; return;
+            case Key.F7: if (_promptMode) StepBy(1); e.Handled = true; return;
             case Key.F8: PromptFromCursor(); e.Handled = true; return;
         }
 
@@ -820,9 +874,9 @@ public partial class MainWindow : Window, IAppHost
         if (typing) return;
         switch (e.Key)
         {
-            case Key.Space: Out?.TogglePlay(); break;
-            case Key.Up: ChangeSpeed(-10); break;
-            case Key.Down: ChangeSpeed(10); break;
+            case Key.Space: return;   // runs only in prompter mode (F9)
+            case Key.Up: Out?.Line(-1); break;
+            case Key.Down: Out?.Line(1); break;
             case Key.Left: Out?.Line(-1); break;
             case Key.Right: Out?.Line(1); break;
             case Key.PageUp: Out?.Section(-1); break;
@@ -1002,7 +1056,11 @@ public partial class MainWindow : Window, IAppHost
             return;
         }
         var st = o.Status;
-        PlayBtn.Content = st.CountdownLeft > 0 ? $"● Starting in {st.CountdownLeft}…" : st.AutoPlaying ? "❚❚  Pause" : "▶  Play";
+        // the prompter only runs in prompter mode; stop anything (remote, Companion) that starts it from the editor
+        if (!_promptMode && st.AutoPlaying) o.SetAuto(false, null);
+        SpeedSlider.IsEnabled = _promptMode;
+        PlayBtn.Content = "▶  Prompt  (F9)";
+        PlayBtn.ToolTip = "Prompter mode (F9): the prompter runs there; Esc comes back to the editor";
         if (_promptMode)
         {
             double pmWpm = st.ContentHeight > 0 && st.Words > 0 ? st.AutoSpeed / (st.ContentHeight / st.Words) * 60 : 0;
@@ -1015,6 +1073,7 @@ public partial class MainWindow : Window, IAppHost
             PmSection.Text = st.SlideCount > 0 ? (st.Slide > 0 ? $"{st.Slide}/{st.SlideCount} · {st.Section}" : "Intro") : "";
             PmVoice.Text = _s.VoiceFollowEnabled && _engine?.Voice != null ? "🎙 " + _engine.Voice.Status : "";
             ShowEditPanel(PmEditOn.IsChecked == true && !st.AutoPlaying, st.Paragraph);
+            LayoutEditOverlay();   // fits itself once the picture is up, and follows size/style changes
         }
         ElapsedVal.Text = Mmss(st.Elapsed);
         RemainVal.Text = Mmss(st.Remaining);
