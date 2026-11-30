@@ -26,6 +26,11 @@ public sealed class Settings
     public bool ReadingMarker { get; set; } = true;
     public string MarkerColor { get; set; } = "#FFD60A";
     public double Speed { get; set; } = 90;             // px/s on the prompter feed
+    // QPrompt-style speed steps: ↑↓ and the wheel move one step; speed = StepBase × step^1.15 (px/s at 1080 lines)
+    public int StartStep { get; set; } = 3;
+    public double StepBase { get; set; } = 25;
+    public bool OpenInPromptMode { get; set; } = true;  // open straight into the prompter view, like QPrompt
+    public bool ShadeReadingRegion { get; set; }        // dim the text above and below the reading line in prompt mode
 
     // ---- prompter feed
     public bool PrompterFlipH { get; set; } = true;

@@ -68,8 +68,13 @@ public partial class MainWindow : Window, IAppHost
         _uiTimer.Tick += (_, _) => UpdateUi();
         _autosave.Tick += (_, _) => Autosave();
         PreviewKeyDown += OnKey;
+        PreviewKeyUp += OnKeyUp;
         SourceInitialized += (_, _) => UseDarkTitleBar();
-        Loaded += async (_, _) => { UpdateDocInfo(); await StartEngine(); _uiTimer.Start(); _autosave.Start(); };
+        Loaded += async (_, _) =>
+        {
+            UpdateDocInfo(); await StartEngine(); _uiTimer.Start(); _autosave.Start();
+            if (_s.OpenInPromptMode && !Environment.GetCommandLineArgs().Contains("--background")) SetPromptMode(true);   // like QPrompt: straight to the prompter
+        };
         Closing += OnClosing;
     }
 
@@ -416,6 +421,75 @@ public partial class MainWindow : Window, IAppHost
         Out?.SetAuto(play && v != 0 ? true : null, v);
     }
 
+    // ================================================================ QPrompt-style speed steps
+    private double StepUnit => _s.StepBase * (_s.OutputHeight / 1080.0);
+    private double StepSpeed(int step) => Math.Sign(step) * StepUnit * Math.Pow(Math.Abs(step), 1.15);
+    private int StepOf(double speed) => Math.Abs(speed) < 1 ? 0 : Math.Sign(speed) * (int)Math.Round(Math.Pow(Math.Abs(speed) / StepUnit, 1 / 1.15));
+
+    /// <summary>One speed step faster (+) or slower (−). From a stop, the first step down starts it rolling.</summary>
+    private void StepBy(int d)
+    {
+        var st = Out?.Status; if (st == null) return;
+        int cur = st.AutoPlaying ? StepOf(st.AutoSpeed) : 0;
+        int dir = st.AutoSpeed < 0 ? -1 : 1;
+        int mag = Math.Clamp(Math.Abs(cur) + d, 0, 20);
+        if (mag == 0) { Out!.SetAuto(false, null); return; }
+        double v = Math.Clamp(dir * StepSpeed(mag), SpeedSlider.Minimum, SpeedSlider.Maximum);
+        _s.Speed = v;
+        Out!.SetAuto(true, v);
+    }
+
+    /// <summary>Space: run/stop. Starting from a standstill uses the start step (3, like QPrompt).</summary>
+    private void RunStop()
+    {
+        var st = Out?.Status; if (st == null) return;
+        if (!st.AutoPlaying && Math.Abs(st.AutoSpeed) < 1) Out!.SetAuto(true, StepSpeed(_s.StartStep));
+        else Out!.TogglePlay();
+    }
+
+    // hold R = rewind, hold F = fast-forward; letting go returns to what it was doing
+    private (bool playing, double speed)? _held;
+    private void HoldFast(int dir)
+    {
+        var st = Out?.Status; if (st == null) return;
+        _held ??= (st.AutoPlaying, st.AutoSpeed);
+        Out!.SetAuto(true, dir * StepSpeed(14));
+    }
+    private void OnKeyUp(object sender, KeyEventArgs e)
+    {
+        if (_held is { } h && (e.Key == Key.R || e.Key == Key.F))
+        {
+            Out?.SetAuto(h.playing, h.speed == 0 ? StepSpeed(_s.StartStep) : h.speed);
+            _held = null; e.Handled = true;
+        }
+    }
+
+    // ---- bottom bar
+    private bool _pmSyncing;
+    private void SyncPmBar()
+    {
+        _pmSyncing = true;
+        PmSize.Value = SizeSlider.Value; PmSpacing.Value = SpacingSlider.Value;
+        PmWidth.Value = 100 - _s.PrompterSideMargin / (_s.OutputWidth * 0.4) * 100;
+        PmOpenHere.IsChecked = _s.OpenInPromptMode; PmShade.IsChecked = _s.ShadeReadingRegion;
+        _pmSyncing = false;
+    }
+    private void PmSize_Changed(object sender, RoutedPropertyChangedEventArgs<double> e) { if (!_pmSyncing) SizeSlider.Value = e.NewValue; UpdateMarginHandles(); }
+    private void PmSpacing_Changed(object sender, RoutedPropertyChangedEventArgs<double> e) { if (!_pmSyncing) SpacingSlider.Value = e.NewValue; UpdateMarginHandles(); }
+    private void PmWidth_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_pmSyncing) return;
+        _s.PrompterSideMargin = Math.Round((100 - e.NewValue) / 100 * _s.OutputWidth * 0.4);
+        Out?.SetPrompter(null, null, _s.PrompterSideMargin);
+        bool was = _loading; _loading = true; MarginSlider.Value = _s.PrompterSideMargin; _loading = was;
+        UpdateMarginHandles(); _s.Save();
+    }
+    private void PmOptions_Click(object sender, RoutedEventArgs e)
+    {
+        _s.OpenInPromptMode = PmOpenHere.IsChecked == true; _s.ShadeReadingRegion = PmShade.IsChecked == true;
+        _s.Save(); UpdateMarginHandles(); Keyboard.Focus(PromptMode);
+    }
+
     // ================================================================ prompt mode
 
     private bool _promptMode, _pmShowPrompter = true, _fullScreen, _pmEditShown;
@@ -439,7 +513,7 @@ public partial class MainWindow : Window, IAppHost
         if (on == _promptMode) return;
         _promptMode = on;
         PromptMode.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
-        if (on) { Keyboard.ClearFocus(); PromptMode.Focus(); Keyboard.Focus(PromptMode); }
+        if (on) { SyncPmBar(); Keyboard.ClearFocus(); PromptMode.Focus(); Keyboard.Focus(PromptMode); }
         else { ShowEditPanel(false, 0); if (_fullScreen) SetFullScreen(false); }
         ApplyPreviewMode();
         UpdateUi();
@@ -475,7 +549,7 @@ public partial class MainWindow : Window, IAppHost
     {
         int notches = e.Delta / 120;
         if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) Out?.FontStep(Math.Sign(notches));
-        else ChangeSpeed(-notches * (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 50 : 10), play: true);   // wheel down = faster
+        else StepBy(-notches * (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 3 : 1));   // QPrompt-style dial: wheel down = one step faster
         e.Handled = true;
     }
 
@@ -524,9 +598,20 @@ public partial class MainWindow : Window, IAppHost
     private void UpdateMarginHandles()
     {
         bool show = _promptMode && _pmShowPrompter && PromptView.Source != null && PromptView.ActualWidth > 1;
-        PmMarginL.Visibility = PmMarginR.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        PmMarginL.Visibility = PmMarginR.Visibility = PmPointerL.Visibility = PmPointerR.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        PmShadeTop.Visibility = PmShadeBottom.Visibility = show && _s.ShadeReadingRegion ? Visibility.Visible : Visibility.Collapsed;
         if (!show) return;
         var tl = PromptView.TranslatePoint(new Point(0, 0), PmMarginCanvas);
+        // reading line: pointers on both edges (and optional shading above and below), as in QPrompt
+        double lineY = tl.Y + _s.ReadingLine * PromptView.ActualHeight;
+        double band = (Out?.CurrentStyle.FontSize ?? _s.FontSize) * _s.LineSpacing * 1.2 * PromptView.ActualHeight / _s.OutputHeight;
+        double psc = PromptView.ActualWidth / _s.OutputWidth, pm = LiveMargin;
+        Canvas.SetLeft(PmPointerL, Math.Max(tl.X, tl.X + pm * psc - 52)); Canvas.SetTop(PmPointerL, lineY - 16);
+        Canvas.SetLeft(PmPointerR, Math.Min(tl.X + PromptView.ActualWidth - 26, tl.X + (_s.OutputWidth - pm) * psc + 26)); Canvas.SetTop(PmPointerR, lineY - 16);
+        PmShadeTop.Width = PmShadeBottom.Width = PromptView.ActualWidth;
+        Canvas.SetLeft(PmShadeTop, tl.X); Canvas.SetLeft(PmShadeBottom, tl.X);
+        Canvas.SetTop(PmShadeTop, tl.Y); PmShadeTop.Height = Math.Max(0, lineY - band / 2 - tl.Y);
+        Canvas.SetTop(PmShadeBottom, lineY + band / 2); PmShadeBottom.Height = Math.Max(0, tl.Y + PromptView.ActualHeight - (lineY + band / 2));
         double sc = PromptView.ActualWidth / _s.OutputWidth, m = LiveMargin;
         PmMarginL.Height = PmMarginR.Height = PromptView.ActualHeight;
         Canvas.SetTop(PmMarginL, tl.Y); Canvas.SetTop(PmMarginR, tl.Y);
@@ -615,10 +700,13 @@ public partial class MainWindow : Window, IAppHost
             if (editing) return;
             if (e.Key == Key.F11) { SetFullScreen(!_fullScreen); e.Handled = true; return; }
             if (e.Key == Key.Up || e.Key == Key.Down)
-            {   // in prompt mode the arrows act like the throttle (down = faster), and start the scroll
-                ChangeSpeed((e.Key == Key.Down ? 1 : -1) * (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 50 : 10), play: true);
+            {   // QPrompt-style speed steps: down = one step faster, up = one step slower (Shift = 3 steps)
+                StepBy((e.Key == Key.Down ? 1 : -1) * (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 3 : 1));
                 e.Handled = true; return;
             }
+            if (e.Key == Key.Space) { RunStop(); e.Handled = true; return; }
+            if (!ctrl && (e.Key == Key.R || e.Key == Key.F)) { if (!e.IsRepeat) HoldFast(e.Key == Key.F ? 1 : -1); e.Handled = true; return; }
+            if (!ctrl && e.Key == Key.I) { var st = Out?.Status; if (st != null) Out!.SetAuto(null, -st.AutoSpeed); e.Handled = true; return; }
             // QPrompt-style: Page Up/Down skip a screen, Ctrl+Page Up/Down jump between sections, Ctrl+P pauses
             if (e.Key is Key.PageUp or Key.PageDown)
             {
@@ -833,6 +921,9 @@ public partial class MainWindow : Window, IAppHost
             PmState.Text = st.CountdownLeft > 0 ? $"● {st.CountdownLeft}…"
                          : (st.AutoPlaying ? (st.AutoSpeed < 0 ? "◀◀ " : "▶ ") : "❚❚ ") + $"{Math.Abs(st.AutoSpeed):0} px/s" + (pmWpm > 0 ? $" · ~{pmWpm:0} wpm" : "");
             PmElapsed.Text = Mmss(st.Elapsed); PmRemain.Text = Mmss(st.Remaining);
+            int step = st.AutoPlaying ? StepOf(st.AutoSpeed) : 0;
+            PmStep.Text = step < 0 ? $"◀{-step}" : step.ToString();
+            if (!PmSize.IsMouseCaptureWithin && Math.Abs(PmSize.Value - st.FontSize) > 0.5) { _pmSyncing = true; PmSize.Value = st.FontSize; _pmSyncing = false; }
             PmSection.Text = st.SlideCount > 0 ? (st.Slide > 0 ? $"{st.Slide}/{st.SlideCount} · {st.Section}" : "Intro") : "";
             PmVoice.Text = _s.VoiceFollowEnabled && _engine?.Voice != null ? "🎙 " + _engine.Voice.Status : "";
             ShowEditPanel(PmEditOn.IsChecked == true && !st.AutoPlaying, st.Paragraph);

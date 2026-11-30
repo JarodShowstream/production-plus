@@ -357,6 +357,10 @@
                       MouseLeftButtonDown="PmView_Down" MouseMove="PmView_Move" MouseLeftButtonUp="PmView_Up" SizeChanged="PmView_SizeChanged">
                     <Image x:Name="PromptView" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                     <Canvas x:Name="PmMarginCanvas">
+                        <Rectangle x:Name="PmShadeTop" Fill="#99000000" IsHitTestVisible="False" Visibility="Collapsed"/>
+                        <Rectangle x:Name="PmShadeBottom" Fill="#99000000" IsHitTestVisible="False" Visibility="Collapsed"/>
+                        <Path x:Name="PmPointerL" Data="M0,0 L26,16 L0,32 Z" Fill="{StaticResource Accent}" IsHitTestVisible="False" Opacity="0.9"/>
+                        <Path x:Name="PmPointerR" Data="M26,0 L0,16 L26,32 Z" Fill="{StaticResource Accent}" IsHitTestVisible="False" Opacity="0.9"/>
                         <Border x:Name="PmMarginL" Tag="L" Width="18" Cursor="SizeWE" Background="#3313B57A" BorderBrush="{StaticResource Accent}" BorderThickness="0,0,3,0"
                                 ToolTip="Drag to set the prompter side margins"
                                 MouseLeftButtonDown="PmMargin_Down" MouseMove="PmMargin_Move" MouseLeftButtonUp="PmMargin_Up"/>
@@ -384,7 +388,13 @@
                     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                         <Image Source="Assets/promptplus_256.png" Width="30" Height="30" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality"/>
                         <TextBlock Text="Prompt mode" FontSize="16" FontWeight="SemiBold" Margin="0,0,24,0"/>
-                        <TextBlock x:Name="PmState" FontSize="22" FontWeight="Bold" FontFamily="Cascadia Mono, Consolas" Foreground="{StaticResource Accent}" Margin="0,0,24,0"/>
+                        <Border CornerRadius="8" Background="#26262C" Padding="10,2" Margin="0,0,14,0" ToolTip="Speed step: ↓ / wheel down = faster, ↑ / wheel up = slower">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="SPEED " Foreground="{StaticResource Dim}" FontSize="11" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="PmStep" FontSize="22" FontWeight="Bold" FontFamily="Cascadia Mono, Consolas"/>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock x:Name="PmState" FontSize="16" FontWeight="SemiBold" FontFamily="Cascadia Mono, Consolas" Foreground="{StaticResource Accent}" Margin="0,0,24,0" VerticalAlignment="Center"/>
                     </StackPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                         <CheckBox x:Name="PmEditOn" Content="Edit when paused" IsChecked="True" VerticalAlignment="Center" Margin="0,0,14,0" Focusable="False"/>
@@ -402,10 +412,27 @@
                 </DockPanel>
             </Border>
             <Border Grid.Row="2" Background="#E6121215" Padding="18,8" Cursor="Arrow">
-                <DockPanel>
-                    <TextBlock x:Name="PmVoice" DockPanel.Dock="Right" Foreground="{StaticResource Dim}" TextTrimming="CharacterEllipsis" MaxWidth="560"/>
-                    <TextBlock Foreground="{StaticResource Dim}" Text="Space or click = run/pause · Hold and drag = move the text · Wheel = speed (down faster, up slower/reverse · Shift ×5) · ↑↓ speed · ←→ nudge · PgUp/PgDn section · Home top · + − size · Esc exit"/>
-                </DockPanel>
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,6">
+                        <CheckBox x:Name="PmOpenHere" DockPanel.Dock="Right" Content="Open Prompt+ here" VerticalAlignment="Center" Margin="16,0,0,0" Focusable="False" Click="PmOptions_Click"
+                                  ToolTip="Start Prompt+ in this prompter view (F9 switches to the full editor)"/>
+                        <CheckBox x:Name="PmShade" DockPanel.Dock="Right" Content="Shade outside the reading line" VerticalAlignment="Center" Margin="16,0,0,0" Focusable="False" Click="PmOptions_Click"/>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Size" Foreground="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <Slider x:Name="PmSize" Width="170" Minimum="24" Maximum="260" VerticalAlignment="Center" Focusable="False" ValueChanged="PmSize_Changed"/>
+                            <TextBlock Text="Line spacing" Foreground="{StaticResource Dim}" VerticalAlignment="Center" Margin="20,0,8,0"/>
+                            <Slider x:Name="PmSpacing" Width="140" Minimum="0.9" Maximum="2.2" VerticalAlignment="Center" Focusable="False" ValueChanged="PmSpacing_Changed"/>
+                            <TextBlock Text="Width" Foreground="{StaticResource Dim}" VerticalAlignment="Center" Margin="20,0,8,0"/>
+                            <Slider x:Name="PmWidth" Width="170" Minimum="0" Maximum="100" VerticalAlignment="Center" Focusable="False" ValueChanged="PmWidth_Changed"
+                                    ToolTip="Text width (the side margins on the prompter feed); you can also drag the green edges"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <DockPanel>
+                        <TextBlock x:Name="PmVoice" DockPanel.Dock="Right" Foreground="{StaticResource Dim}" TextTrimming="CharacterEllipsis" MaxWidth="560"/>
+                        <TextBlock Foreground="{StaticResource Dim}" TextTrimming="CharacterEllipsis"
+                                   Text="F9 edit/prompt · Space run/stop · ↓↑ or wheel = speed step · R rewind · F fast-forward (hold) · I reverse · PgUp/PgDn screen · Ctrl+PgUp/PgDn section · Ctrl+P pause · drag = move · Esc exit"/>
+                    </DockPanel>
+                </StackPanel>
             </Border>
         </Grid>
     </Grid>
