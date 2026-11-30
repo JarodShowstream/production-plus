@@ -12,7 +12,7 @@ for pair in ("en-fr", "fr-en"):
                         "--output_dir", out, "--quantization", "int8", "--copy_files", "source.spm", "target.spm", "--force"], check=True)
 # voices: Piper (each voice's licence checked separately; see LICENCES.md)
 for path in ("fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx", "fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx.json",
-             "en/en_US/ryan/medium/en_US-ryan-medium.onnx", "en/en_US/ryan/medium/en_US-ryan-medium.onnx.json",
-             "fr/fr_FR/siwis/medium/MODEL_CARD", "en/en_US/ryan/medium/MODEL_CARD"):
+             "en/en_US/ljspeech/high/en_US-ljspeech-high.onnx", "en/en_US/ljspeech/high/en_US-ljspeech-high.onnx.json",
+             "fr/fr_FR/siwis/medium/MODEL_CARD", "en/en_US/ljspeech/high/MODEL_CARD"):
     hf_hub_download("rhasspy/piper-voices", path, local_dir=os.path.join(models, "piper"))
 print("models ready")

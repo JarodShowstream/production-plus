@@ -38,7 +38,7 @@ def load():
                     spm.SentencePieceProcessor(model_file=os.path.join(d, "source.spm")),
                     spm.SentencePieceProcessor(model_file=os.path.join(d, "target.spm")))
     voices = {"fr": PiperVoice.load(os.path.join(MODELS, "piper", "fr", "fr_FR", "siwis", "medium", "fr_FR-siwis-medium.onnx")),
-              "en": PiperVoice.load(os.path.join(MODELS, "piper", "en", "en_US", "ryan", "medium", "en_US-ryan-medium.onnx"))}
+              "en": PiperVoice.load(os.path.join(MODELS, "piper", "en", "en_US", "ljspeech", "high", "en_US-ljspeech-high.onnx"))}
     return asr, mt, voices, dev
 
 
@@ -76,9 +76,20 @@ def speak(voices, lang, text):
     return base64.b64encode(frames).decode(), rate
 
 
+# phrases Whisper is known to invent from subtitled training data (silence, music, noise)
+HALLUCINATIONS = ("sous-titrage société radio-canada", "sous-titrage st'", "sous-titres réalisés par", "amara.org",
+                  "thank you for watching", "thanks for watching", "merci d'avoir regardé", "subtitles by", "please subscribe")
+
+
+def is_hallucination(text):
+    t = text.lower().strip(" .!?")
+    return any(h in t for h in HALLUCINATIONS) or t in ("", "you", "merci", "thank you")
+
+
 def glossary_fix(text, glossary):
+    import re
     for k, v in (glossary or {}).items():
-        if k: text = text.replace(k, v)
+        if k: text = re.sub(r"(?<!\w)" + re.escape(k) + r"(?!\w)", v, text, flags=re.IGNORECASE)
     return text
 
 
@@ -95,10 +106,12 @@ def main():
                 lang, p = detect(asr, audio)
                 print(json.dumps({"id": m["id"], "op": "probe", "lang": lang, "p": round(float(p), 3)}), flush=True); continue
             t0 = time.perf_counter()
-            hints = " ".join((m.get("glossary") or {}).values())
+            # no prompts or hotwords: English names as hints make Whisper invent text on French speech;
+            # the glossary corrects names and terms afterwards instead
             segs, info = asr.transcribe(audio, beam_size=3, vad_filter=False, without_timestamps=True,
-                                        initial_prompt=hints or None)
-            text = " ".join(s.text.strip() for s in segs).strip()
+                                        condition_on_previous_text=False)
+            text = " ".join(s.text.strip() for s in segs if s.no_speech_prob < 0.6).strip()
+            if is_hallucination(text): text = ""
             lang = "fr" if info.language == "fr" and info.language_probability > 0.6 else "en"
             t1 = time.perf_counter()
             text = glossary_fix(text, m.get("glossary"))

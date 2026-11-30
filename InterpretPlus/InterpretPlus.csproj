@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <AssemblyName>InterpretPlus</AssemblyName>
+    <RootNamespace>InterpretPlus</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\interpretplus.ico</ApplicationIcon>
+    <Version>1.0.0</Version>
+    <Product>Interpret+</Product>
+    <Company>Showstream</Company>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NAudio" Version="2.2.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="pack-build\**;engine\**" />
+    <None Remove="pack-build\**" />
+    <None Include="engine\worker.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Resource Include="Assets\interpretplus_256.png" />
+    <Resource Include="Assets\interpretplus_1024.png" />
+    <Resource Include="Assets\showstream-white.png" />
+    <Resource Include="Assets\interpretplus.ico" />
+  </ItemGroup>
+
+</Project>
