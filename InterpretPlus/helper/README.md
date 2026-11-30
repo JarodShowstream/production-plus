@@ -30,3 +30,12 @@ Cost: well within the Lambda free tier (1M requests/month); a show uses a handfu
 ## Zoom app settings
 - Redirect URL for OAuth / allow list: `http://localhost:9094/zoom/callback`
 - Scopes: `user:read:user`, `user:read:token` (for the On Behalf Of token)
+
+## Or: WordPress plugin instead of Lambda
+
+`wordpress/interpretplus-helper/` does the same job on a WordPress site (same routes and replies).
+1. WP admin → Plugins → Add New → Upload Plugin → `interpretplus-helper-wp.zip` → Install → Activate
+2. Settings → **Interpret+ Helper** → enter Zoom Client ID, Secret, allowed emails (Azure later) → Save
+3. Click **check it** — it should show `"zoom":true`
+4. Copy the address shown at the top (`https://yoursite/wp-json/interpretplus/v1`) into Interpret+
+The site must use https, and security plugins must not block `/wp-json/`.
