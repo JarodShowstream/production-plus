@@ -13,6 +13,7 @@
 //   /zoom/join     {meeting_number} + Bearer   → {signature, obf_token, sdk_key}
 //   /azure/token   Bearer                       → {token, region, expires_in}
 //   /health                                     → {ok, zoom, azure}
+//   /zoom/login?state=… (GET)                   → redirect to Zoom's sign-in page
 // "Bearer" = the caller's Zoom access token; the helper checks it belongs to an ALLOWED_EMAILS account.
 
 import crypto from "node:crypto";
@@ -65,6 +66,11 @@ export const handler = async (event) => {
     const method = event.requestContext?.http?.method || "GET";
     const path = event.rawPath || "/";
     if (path === "/health") return json(200, { ok: true, zoom: !!(env.ZOOM_CLIENT_ID && env.ZOOM_CLIENT_SECRET), azure: !!(env.AZURE_SPEECH_KEY && env.AZURE_SPEECH_REGION), allowed: allowed().length });
+    if (path === "/zoom/login") {
+      const state = String(event.queryStringParameters?.state || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
+      const url = "https://zoom.us/oauth/authorize?" + new URLSearchParams({ response_type: "code", client_id: env.ZOOM_CLIENT_ID, redirect_uri: REDIRECT, state });
+      return { statusCode: 302, headers: { Location: url, "cache-control": "no-store" }, body: "" };
+    }
     if (method !== "POST") return json(405, { error: "POST only" });
     const body = event.body ? JSON.parse(event.isBase64Encoded ? Buffer.from(event.body, "base64").toString() : event.body) : {};
 

@@ -16,7 +16,10 @@ public sealed class Settings
     public double LookaheadSec { get; set; } = 1.5;         // passthrough delay so the language switch lands on time
     public double DuckUnderVoice { get; set; } = 0.35;      // passthrough level while a translation is speaking
     public string Glossary { get; set; } = "Showstream = Showstream\nPHIL = PHIL";
-    public string PackDir { get; set; } = "";               // "" = %LOCALAPPDATA%\InterpretPlus\pack, else the dev pack
+    public string PackDir { get; set; } = "";
+    public string HelperUrl { get; set; } = Helper.DefaultUrl;  // sign-in helper (WordPress plugin or AWS Lambda)
+    public List<RecentMeeting> RecentMeetings { get; set; } = new();
+    public string LastPreset { get; set; } = "";               // "" = %LOCALAPPDATA%\InterpretPlus\pack, else the dev pack
 
     static string FilePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "InterpretPlus", "settings.json");
     static readonly JsonSerializerOptions Opts = new() { WriteIndented = true };

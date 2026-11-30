@@ -37,6 +37,31 @@
             <StackPanel>
                 <Button x:Name="StartBtn" Content="▶  START" Style="{StaticResource Huge}" Click="Start_Click" Margin="0,0,0,12" Background="#1F7A33" BorderBrush="#2BD94A"/>
 
+                <TextBlock Text="ZOOM" Style="{StaticResource Section}"/>
+                <Border Style="{StaticResource CardStyle}" Padding="14" Margin="0,0,0,12">
+                    <StackPanel>
+                        <DockPanel>
+                            <Button x:Name="SignInBtn" DockPanel.Dock="Right" Content="Sign in with Zoom" Padding="14,6" Click="SignIn_Click"/>
+                            <Ellipse x:Name="SignInLight" Style="{StaticResource Light}"/>
+                            <TextBlock x:Name="SignInText" Text="Not signed in" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                        <DockPanel Margin="0,12,0,0">
+                            <Button x:Name="CheckJoinBtn" DockPanel.Dock="Right" Content="Check" Padding="12,6" Margin="8,0,0,0" Click="CheckJoin_Click"/>
+                            <TextBlock Text="Meeting" Width="64" VerticalAlignment="Center" Foreground="{StaticResource Dim}"/>
+                            <ComboBox x:Name="MeetingBox" IsEditable="True" ToolTip="Zoom meeting number, or pick a recent one" SelectionChanged="Meeting_Picked"/>
+                        </DockPanel>
+                        <DockPanel Margin="0,8,0,0">
+                            <TextBlock Text="Name" Width="64" VerticalAlignment="Center" Foreground="{StaticResource Dim}"/>
+                            <TextBox x:Name="MeetingName" ToolTip="Name for this meeting in the recent list (optional), e.g. the client"/>
+                        </DockPanel>
+                        <TextBlock x:Name="MeetingStatus" Style="{StaticResource Hint}" Margin="0,6,0,0" TextWrapping="Wrap"
+                                   Text="Pick a recent meeting or type a new number. Check makes sure this sign-in can get a pass to join it."/>
+                        <Expander Header="Sign-in helper address" Margin="0,8,0,0" Foreground="{StaticResource Dim}">
+                            <TextBox x:Name="HelperBox" Margin="0,6,0,0" LostFocus="Helper_Changed"/>
+                        </Expander>
+                    </StackPanel>
+                </Border>
+
                 <TextBlock Text="FLOOR" Style="{StaticResource Section}"/>
                 <Border Style="{StaticResource CardStyle}" Padding="14">
                     <StackPanel>
@@ -120,6 +145,13 @@
             </DockPanel>
             <Border DockPanel.Dock="Bottom" Style="{StaticResource CardStyle}" Padding="12" Margin="0,10,0,0">
                 <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <TextBlock Text="SHOW PRESET" Style="{StaticResource Section}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                        <Button DockPanel.Dock="Right" Content="Delete" Padding="10,4" Margin="6,0,0,0" Click="PresetDelete_Click"/>
+                        <Button DockPanel.Dock="Right" Content="Save" Padding="10,4" Margin="6,0,0,0" Click="PresetSave_Click" ToolTip="Saves the glossary, lookahead and meeting under this name, for every laptop"/>
+                        <Button DockPanel.Dock="Right" Content="Load" Padding="10,4" Margin="6,0,0,0" Click="PresetLoad_Click"/>
+                        <ComboBox x:Name="PresetBox" IsEditable="True" ToolTip="Pick a client preset, or type a new name and Save" DropDownOpened="PresetBox_Opened"/>
+                    </DockPanel>
                     <TextBlock DockPanel.Dock="Top" Text="GLOSSARY · one per line: heard = written  (fixes names and terms in transcript and translation)" Style="{StaticResource Section}"/>
                     <TextBox x:Name="GlossaryBox" AcceptsReturn="True" Height="90" VerticalScrollBarVisibility="Auto" TextChanged="Any_Changed" FontFamily="Cascadia Mono, Consolas"/>
                 </DockPanel>

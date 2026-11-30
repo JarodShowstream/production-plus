@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Interpret+ Sign-in Helper
  * Description: Holds the Zoom Client Secret and Azure Speech key for Interpret+, so the app never stores them. Only Zoom accounts on the allowed list get answers.
- * Version: 1.0.0
+ * Version: 1.0.2
  * Author: Showstream
  * Requires PHP: 7.4
  * License: Proprietary
@@ -13,6 +13,9 @@
  *   /zoom/join     {meeting_number} + Zoom token -> {sdk_key, signature, obf_token, obf_error}
  *   /azure/token   Zoom token                    -> {token, region, expires_in}
  *   /health (GET)                                -> {ok, zoom, azure, allowed}
+ *   /presets (GET) + Zoom token                  -> {presets:[{name, updated, by}]}
+ *   /presets/{name} GET | POST {data} | DELETE    -> a show preset (glossary etc.) shared by every laptop
+ *   /zoom/login (GET) ?state=…                   -> redirect to Zoom's sign-in page (back to localhost:9094)
  * "Zoom token" = the caller's Zoom access token, sent as "Authorization: Bearer …" or, because
  * some hosts strip that header, as "X-Zoom-Token: …" or {"access_token": …} in the body.
  */
@@ -29,6 +32,28 @@ function iph_allowed() {
 }
 function iph_err($status, $msg) { return new WP_REST_Response(['error' => $msg], $status); }
 function iph_ok($body) { $r = new WP_REST_Response($body, 200); $r->header('Cache-Control', 'no-store'); return $r; }
+
+// ---------- sign-in log and Azure usage ----------
+
+const IPH_LOG = 'interpretplus_helper_log';
+const IPH_AZ = 'interpretplus_helper_azure';
+const IPH_PRESETS = 'interpretplus_helper_presets';
+const IPH_AZ_PASS_MIN = 9; // each Azure pass lasts ~10 min; Interpret+ asks for a new one every 9 min while Cloud runs
+
+function iph_log($email, $what) {
+    $log = get_option(IPH_LOG, []);
+    if (!is_array($log)) $log = [];
+    array_unshift($log, ['t' => time(), 'email' => (string)$email, 'what' => $what]);
+    update_option(IPH_LOG, array_slice($log, 0, 300), false);
+}
+
+function iph_az_usage() {
+    $u = get_option(IPH_AZ, []);
+    $m = gmdate('Y-m');
+    if (!is_array($u) || ($u['month'] ?? '') !== $m) $u = ['month' => $m, 'passes' => 0];
+    return $u;
+}
+function iph_az_hours($u) { return round($u['passes'] * IPH_AZ_PASS_MIN / 60, 1); }
 
 // ---------- Zoom ----------
 
@@ -69,6 +94,7 @@ function iph_require_allowed(WP_REST_Request $req) {
     if (!$token) throw new Exception('Sign in with Zoom first', 401);
     $email = iph_email_of($token);
     if (!in_array($email, iph_allowed(), true)) throw new Exception("$email isn't allowed to use Interpret+", 403);
+    $req->set_param('_iph_email', $email);
     return $token;
 }
 
@@ -97,7 +123,8 @@ function iph_tokens(WP_REST_Request $req, $grant) {
         ? iph_zoom_oauth(['grant_type' => 'authorization_code', 'code' => $b['code'] ?? '', 'redirect_uri' => $b['redirect_uri'] ?? IPH_REDIRECT])
         : iph_zoom_oauth(['grant_type' => 'refresh_token', 'refresh_token' => $b['refresh_token'] ?? '']);
     $email = iph_email_of($t['access_token']);
-    if (!in_array($email, iph_allowed(), true)) return iph_err(403, "$email isn't allowed to use Interpret+. Ask the owner to add it.");
+    if (!in_array($email, iph_allowed(), true)) { iph_log($email, 'refused (not on the allowed list)'); return iph_err(403, "$email isn't allowed to use Interpret+. Ask the owner to add it."); }
+    iph_log($email, $grant === 'code' ? 'signed in' : 'opened Interpret+');
     return iph_ok(['access_token' => $t['access_token'], 'refresh_token' => $t['refresh_token'] ?? '', 'expires_in' => $t['expires_in'] ?? 3600, 'email' => $email]);
 }
 
@@ -106,6 +133,13 @@ add_action('rest_api_init', function () {
     register_rest_route(IPH_NS, '/health', ['methods' => 'GET', 'permission_callback' => $open, 'callback' => function () {
         return iph_ok(['ok' => true, 'zoom' => iph_opt('zoom_client_id') !== '' && iph_opt('zoom_client_secret') !== '',
             'azure' => iph_opt('azure_key') !== '' && iph_opt('azure_region') !== '', 'allowed' => count(iph_allowed())]);
+    }]);
+    register_rest_route(IPH_NS, '/zoom/login', ['methods' => 'GET', 'permission_callback' => $open, 'callback' => function (WP_REST_Request $req) {
+        if (!iph_opt('zoom_client_id')) return iph_err(503, 'The helper has no Zoom app set up yet');
+        $url = 'https://zoom.us/oauth/authorize?' . http_build_query(['response_type' => 'code', 'client_id' => iph_opt('zoom_client_id'),
+            'redirect_uri' => IPH_REDIRECT, 'state' => substr(preg_replace('/[^A-Za-z0-9_-]/', '', (string)$req->get_param('state')), 0, 64)]);
+        $r = new WP_REST_Response(null, 302); $r->header('Location', $url); $r->header('Cache-Control', 'no-store');
+        return $r;
     }]);
     register_rest_route(IPH_NS, '/zoom/token', ['methods' => 'POST', 'permission_callback' => $open,
         'callback' => iph_wrap(function ($r) { return iph_tokens($r, 'code'); })]);
@@ -116,6 +150,7 @@ add_action('rest_api_init', function () {
         $b = $req->get_json_params() ?: [];
         $mn = preg_replace('/\D/', '', (string)($b['meeting_number'] ?? ''));
         if ($mn === '') return iph_err(400, 'meeting_number missing');
+        iph_log($req->get_param('_iph_email'), "join pass for meeting $mn");
         // On Behalf Of token: lets Interpret+ join meetings hosted on other accounts while this user is present
         $r = wp_remote_get("https://api.zoom.us/v2/users/me/token?type=onbehalf&meeting_id=$mn", ['timeout' => 15, 'headers' => ['Authorization' => 'Bearer ' . $token]]);
         $ok = !is_wp_error($r) && wp_remote_retrieve_response_code($r) === 200;
@@ -128,9 +163,39 @@ add_action('rest_api_init', function () {
         iph_require_allowed($req);
         $key = iph_opt('azure_key'); $region = preg_replace('/[^a-z0-9]/', '', strtolower(iph_opt('azure_region')));
         if ($key === '' || $region === '') return iph_err(404, "Azure isn't set up in the helper yet");
+        $u = iph_az_usage(); $capRaw = iph_opt('azure_hours_cap'); $cap = $capRaw === '' ? 20.0 : (float)$capRaw; // 20 h until set
+        if ($cap > 0 && iph_az_hours($u) >= $cap) return iph_err(429, "This month's Cloud limit ($cap h) is used up. Use Local, or raise the limit in WordPress, Settings, Interpret+ Helper.");
         $r = wp_remote_post("https://$region.api.cognitive.microsoft.com/sts/v1.0/issueToken", ['timeout' => 15, 'headers' => ['Ocp-Apim-Subscription-Key' => $key], 'body' => '']);
         if (is_wp_error($r) || wp_remote_retrieve_response_code($r) !== 200) return iph_err(502, 'Azure refused the key');
-        return iph_ok(['token' => wp_remote_retrieve_body($r), 'region' => $region, 'expires_in' => 540]);
+        if ($u['passes'] % 7 === 0) iph_log($req->get_param('_iph_email'), 'Cloud (Azure) in use');
+        $u['passes']++; update_option(IPH_AZ, $u, false);
+        return iph_ok(['token' => wp_remote_retrieve_body($r), 'region' => $region, 'expires_in' => 540,
+            'month_hours' => iph_az_hours($u), 'cap_hours' => $cap]);
+    })]);
+
+    // show presets: glossary and channel settings per client, the same on every laptop
+    register_rest_route(IPH_NS, '/presets', ['methods' => 'GET', 'permission_callback' => $open, 'callback' => iph_wrap(function ($req) {
+        iph_require_allowed($req);
+        $all = get_option(IPH_PRESETS, []); $list = [];
+        foreach ((is_array($all) ? $all : []) as $n => $p) $list[] = ['name' => (string)$n, 'updated' => $p['updated'] ?? 0, 'by' => $p['by'] ?? ''];
+        usort($list, function ($a, $b) { return strcasecmp($a['name'], $b['name']); });
+        return iph_ok(['presets' => $list]);
+    })]);
+    register_rest_route(IPH_NS, '/presets/(?P<name>[^/]{1,120})', ['methods' => 'GET, POST, DELETE', 'permission_callback' => $open, 'callback' => iph_wrap(function ($req) {
+        iph_require_allowed($req);
+        $n = trim(sanitize_text_field(urldecode($req['name'])));
+        if ($n === '') return iph_err(400, 'Preset name missing');
+        $all = get_option(IPH_PRESETS, []); if (!is_array($all)) $all = [];
+        $m = $req->get_method();
+        if ($m === 'GET') return isset($all[$n]) ? iph_ok(['name' => $n] + $all[$n]) : iph_err(404, "No preset called $n");
+        if ($m === 'DELETE') { unset($all[$n]); update_option(IPH_PRESETS, $all, false); iph_log($req->get_param('_iph_email'), "deleted preset $n"); return iph_ok(['ok' => true]); }
+        $b = $req->get_json_params() ?: [];
+        $data = isset($b['data']) && is_array($b['data']) ? $b['data'] : [];
+        if (strlen(wp_json_encode($data)) > 65536) return iph_err(413, 'Preset too large');
+        $all[$n] = ['data' => $data, 'updated' => time(), 'by' => $req->get_param('_iph_email')];
+        update_option(IPH_PRESETS, $all, false);
+        iph_log($req->get_param('_iph_email'), "saved preset $n");
+        return iph_ok(['ok' => true]);
     })]);
 });
 
@@ -147,6 +212,7 @@ function iph_settings_page() {
         $o['zoom_client_id'] = sanitize_text_field(wp_unslash($_POST['zoom_client_id'] ?? ''));
         $o['allowed_emails'] = sanitize_textarea_field(wp_unslash($_POST['allowed_emails'] ?? ''));
         $o['azure_region'] = sanitize_text_field(wp_unslash($_POST['azure_region'] ?? ''));
+        $o['azure_hours_cap'] = (string)max(0, (float)($_POST['azure_hours_cap'] ?? 0));
         // secrets: a blank box keeps the saved value; tick "clear" to remove it
         foreach (['zoom_client_secret', 'azure_key'] as $k) {
             $v = trim(wp_unslash($_POST[$k] ?? ''));
@@ -173,11 +239,25 @@ function iph_settings_page() {
             <p class="description">One per line or comma-separated. Only these Zoom accounts can use Interpret+.</p></td></tr>
           <tr><th>Azure Speech key</th><td><input name="azure_key" type="password" class="regular-text" autocomplete="new-password" value=""> <?php echo $has('azure_key'); ?>
             <label><input type="checkbox" name="azure_key_clear"> clear</label></td></tr>
+          <tr><th>Cloud limit per month</th><td><input name="azure_hours_cap" type="number" min="0" step="1" class="small-text" value="<?php echo esc_attr($o['azure_hours_cap'] ?? '20'); ?>"> hours
+            <p class="description">0 = no limit. Used this month: about <?php echo esc_html(iph_az_hours(iph_az_usage())); ?> h. Resets on the 1st (UTC).</p></td></tr>
           <tr><th>Azure region</th><td><input name="azure_region" class="regular-text" placeholder="canadacentral" value="<?php echo esc_attr($o['azure_region'] ?? ''); ?>"></td></tr>
         </table>
         <p>Zoom app redirect URL: <code><?php echo esc_html(IPH_REDIRECT); ?></code></p>
         <?php submit_button('Save', 'primary', 'iph_save'); ?>
       </form>
+
+      <h2>Show presets</h2>
+      <?php $all = get_option(IPH_PRESETS, []); if (empty($all)) { echo '<p>None yet. Save one from Interpret+.</p>'; } else { ?>
+      <table class="widefat striped" style="max-width:700px"><thead><tr><th>Preset</th><th>Saved</th><th>By</th></tr></thead><tbody>
+      <?php foreach ($all as $n => $p) echo '<tr><td>' . esc_html($n) . '</td><td>' . esc_html(wp_date('Y-m-d H:i', $p['updated'] ?? 0)) . '</td><td>' . esc_html($p['by'] ?? '') . '</td></tr>'; ?>
+      </tbody></table><?php } ?>
+
+      <h2>Sign-in log</h2>
+      <?php $log = get_option(IPH_LOG, []); if (empty($log)) { echo '<p>Nothing yet.</p>'; } else { ?>
+      <table class="widefat striped" style="max-width:700px"><thead><tr><th>When</th><th>Zoom account</th><th>What</th></tr></thead><tbody>
+      <?php foreach (array_slice($log, 0, 100) as $e) echo '<tr><td>' . esc_html(wp_date('Y-m-d H:i', $e['t'])) . '</td><td>' . esc_html($e['email']) . '</td><td>' . esc_html($e['what']) . '</td></tr>'; ?>
+      </tbody></table><?php } ?>
     </div>
     <?php
 }

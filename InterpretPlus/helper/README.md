@@ -39,3 +39,8 @@ Cost: well within the Lambda free tier (1M requests/month); a show uses a handfu
 3. Click **check it** — it should show `"zoom":true`
 4. Copy the address shown at the top (`https://yoursite/wp-json/interpretplus/v1`) into Interpret+
 The site must use https, and security plugins must not block `/wp-json/`.
+
+The WordPress plugin also has (the Lambda version doesn't, it has no storage):
+- **Sign-in log** on its settings page: which Zoom account used Interpret+ and when.
+- **Cloud limit per month** (hours, default 20): stops handing out Azure passes past it.
+- **Show presets**: glossary, lookahead and meeting per client, shared by every laptop.

@@ -26,10 +26,23 @@ public partial class MainWindow : Window
     bool _loading = true;
     IEngine? _engine; Pipeline? _pipe; FloorInput? _input;
     DateTime _started;
+    readonly Helper _helper;
+    CancellationTokenSource? _signIn;
 
     public MainWindow()
     {
         InitializeComponent();
+        _helper = new Helper(_s.HelperUrl);
+        _helper.Changed += () => Dispatcher.BeginInvoke(ShowSignIn);
+        HelperBox.Text = _helper.BaseUrl;
+        FillRecent(); PresetBox.Text = _s.LastPreset;
+        Loaded += async (_, _) =>
+        {
+            ShowSignIn();
+            try { if (await _helper.Restore()) MeetingStatus.Text = "Signed in from last time."; }
+            catch (Exception ex) { SignInText.Text = ex.Message; }
+            ShowSignIn();
+        };
         TranscriptList.ItemsSource = _rows;
         foreach (var (id, name) in Devices.Inputs()) InBox.Items.Add(new ComboBoxItem { Content = name, Tag = id });
         foreach (var box in new[] { OutEnBox, OutFrBox, OutSoloBox })
@@ -135,6 +148,139 @@ public partial class MainWindow : Window
     }
 
     void Clear_Click(object sender, RoutedEventArgs e) { _rows.Clear(); _all.Clear(); }
+
+    // ---------- Zoom sign-in ----------
+
+    void ShowSignIn()
+    {
+        bool busy = _signIn != null;
+        SignInBtn.Content = busy ? "Cancel" : _helper.SignedIn ? "Sign out" : "Sign in with Zoom";
+        if (_helper.SignedIn) SignInText.Text = "Signed in as " + _helper.Email;
+        else if (busy) SignInText.Text = "Finish signing in in your browser…";
+        else if (SignInText.Text.StartsWith("Signed in") || SignInText.Text.StartsWith("Finish")) SignInText.Text = "Not signed in";
+        SignInLight.Fill = (Brush)FindResource(_helper.SignedIn ? "Live" : busy ? "Warn" : "Idle");
+        CheckJoinBtn.IsEnabled = _helper.SignedIn;
+    }
+
+    async void SignIn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_signIn != null) { _signIn.Cancel(); return; }
+        if (_helper.SignedIn)
+        {
+            if (MessageBox.Show(this, $"Sign out {_helper.Email} on this computer?", "Interpret+", MessageBoxButton.OKCancel) == MessageBoxResult.OK) _helper.SignOut();
+            return;
+        }
+        _signIn = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        ShowSignIn();
+        try { await _helper.SignIn(_signIn.Token); }
+        catch (OperationCanceledException) { SignInText.Text = "Sign-in cancelled"; }
+        catch (Exception ex) { SignInText.Text = ex.Message; }
+        finally { _signIn.Dispose(); _signIn = null; ShowSignIn(); Activate(); }
+    }
+
+    void Helper_Changed(object sender, RoutedEventArgs e)
+    {
+        var url = HelperBox.Text.Trim().TrimEnd('/');
+        if (url.Length == 0) url = Helper.DefaultUrl;
+        if (url == _helper.BaseUrl) return;
+        _helper.BaseUrl = _s.HelperUrl = HelperBox.Text = url; _s.Save();
+        _helper.SignOut();
+        SignInText.Text = "Helper changed. Sign in again.";
+    }
+
+    // ---------- meetings ----------
+
+    static string Digits(string s) => new(s.Where(char.IsDigit).ToArray());
+
+    void FillRecent()
+    {
+        MeetingBox.Items.Clear();
+        foreach (var m in _s.RecentMeetings.OrderByDescending(m => m.Used)) MeetingBox.Items.Add(m);
+    }
+
+    void Meeting_Picked(object sender, SelectionChangedEventArgs e)
+    {
+        if (MeetingBox.SelectedItem is RecentMeeting m) { MeetingName.Text = m.Name; Dispatcher.BeginInvoke(() => MeetingBox.Text = RecentMeeting.Fmt(m.Number)); }
+    }
+
+    string CurrentMeeting() => MeetingBox.SelectedItem is RecentMeeting m && MeetingBox.Text == m.ToString() ? m.Number : Digits(MeetingBox.Text);
+
+    void Remember(string number, string name)
+    {
+        _s.RecentMeetings.RemoveAll(x => x.Number == number);
+        _s.RecentMeetings.Insert(0, new RecentMeeting { Number = number, Name = name.Trim(), Used = DateTime.Now });
+        if (_s.RecentMeetings.Count > 12) _s.RecentMeetings.RemoveRange(12, _s.RecentMeetings.Count - 12);
+        _s.Save(); FillRecent(); MeetingBox.Text = RecentMeeting.Fmt(number);
+    }
+
+    async void CheckJoin_Click(object sender, RoutedEventArgs e)
+    {
+        var mn = CurrentMeeting();
+        if (mn.Length < 9) { MeetingStatus.Text = "Type the Zoom meeting number (9 to 11 digits)."; return; }
+        Remember(mn, MeetingName.Text);
+        CheckJoinBtn.IsEnabled = false; MeetingStatus.Text = "Checking…";
+        try
+        {
+            var j = await _helper.JoinPass(mn);
+            var obf = (string?)j["obf_token"]; var err = (string?)j["obf_error"];
+            MeetingStatus.Text = obf != null
+                ? "Ready: join pass and on-behalf token OK for " + RecentMeeting.Fmt(mn) + "."
+                : "Join pass OK, but Zoom gave no on-behalf token: " + err + ". You need to be in the meeting (or it must be started) for meetings on other accounts.";
+        }
+        catch (Exception ex) { MeetingStatus.Text = ex.Message; }
+        finally { CheckJoinBtn.IsEnabled = _helper.SignedIn; }
+    }
+
+    // ---------- show presets ----------
+
+    async void PresetBox_Opened(object? sender, EventArgs e)
+    {
+        if (!_helper.SignedIn) { StatusText.Text = "Sign in with Zoom to use show presets."; return; }
+        var typed = PresetBox.Text;
+        try
+        {
+            var list = await _helper.Presets();
+            PresetBox.Items.Clear();
+            foreach (var p in list) PresetBox.Items.Add(new ComboBoxItem { Content = p.Name, ToolTip = $"Saved {p.Updated:yyyy-MM-dd HH:mm} by {p.By}" });
+            PresetBox.Text = typed;
+        }
+        catch (Exception ex) { StatusText.Text = ex.Message; }
+    }
+
+    string PresetName() => (PresetBox.SelectedItem as ComboBoxItem)?.Content as string is { } n && PresetBox.Text == n ? n : PresetBox.Text.Trim();
+
+    async void PresetLoad_Click(object sender, RoutedEventArgs e)
+    {
+        var name = PresetName();
+        if (name.Length == 0) { StatusText.Text = "Pick a preset first."; return; }
+        try
+        {
+            var p = await _helper.LoadPreset(name);
+            GlossaryBox.Text = p.Glossary; LookSlider.Value = p.LookaheadSec; _s.DuckUnderVoice = p.DuckUnderVoice;
+            if (p.MeetingNumber.Length > 0) { MeetingBox.Text = RecentMeeting.Fmt(p.MeetingNumber); MeetingName.Text = name; }
+            _s.LastPreset = name; _s.Save();
+            StatusText.Text = $"Loaded preset \"{name}\".";
+        }
+        catch (Exception ex) { StatusText.Text = ex.Message; }
+    }
+
+    async void PresetSave_Click(object sender, RoutedEventArgs e)
+    {
+        var name = PresetName();
+        if (name.Length == 0) { StatusText.Text = "Type a name for the preset (e.g. the client), then Save."; return; }
+        var p = new ShowPreset { Glossary = GlossaryBox.Text, LookaheadSec = Math.Round(LookSlider.Value, 1), DuckUnderVoice = _s.DuckUnderVoice, MeetingNumber = CurrentMeeting() };
+        try { await _helper.SavePreset(name, p); _s.LastPreset = name; _s.Save(); StatusText.Text = $"Saved preset \"{name}\" for every laptop."; }
+        catch (Exception ex) { StatusText.Text = ex.Message; }
+    }
+
+    async void PresetDelete_Click(object sender, RoutedEventArgs e)
+    {
+        var name = PresetName();
+        if (name.Length == 0) return;
+        if (MessageBox.Show(this, $"Delete the preset \"{name}\" for every laptop?", "Interpret+", MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK) return;
+        try { await _helper.DeletePreset(name); PresetBox.Text = ""; StatusText.Text = $"Deleted preset \"{name}\"."; }
+        catch (Exception ex) { StatusText.Text = ex.Message; }
+    }
 
     void ExportTxt_Click(object sender, RoutedEventArgs e)
     {
