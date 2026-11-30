@@ -15,6 +15,7 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        Showstream.Theming.ThemeManager.Init(this);
         // hidden test: InterpretPlus.exe --test floor.wav outdir [lookahead]
         //   runs the floor through the pipeline in real time with the local engine and writes en.wav, fr.wav and report.txt
         if (e.Args.Length >= 3 && e.Args[0] == "--test")

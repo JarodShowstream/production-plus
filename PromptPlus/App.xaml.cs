@@ -13,6 +13,7 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        Showstream.Theming.ThemeManager.Init(this);
         DispatcherUnhandledException += (_, ex) => { Log.Write("UI", ex.Exception); ex.Handled = true; };
 
         // hidden diagnostic: PromptPlus.exe --grab "NDI NAME" out.png

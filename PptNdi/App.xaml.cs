@@ -13,6 +13,7 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        Showstream.Theming.ThemeManager.Init(this);
         // PPT+.exe --test-follow <file.wav> <script.txt> <out.txt> : Whisper recognition + script matching on a recording (real time)
         if (e.Args.Length >= 4 && e.Args[0] == "--test-follow")
         {

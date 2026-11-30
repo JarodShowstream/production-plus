@@ -8,7 +8,7 @@
     <Window.Resources>
         <Style x:Key="Badge" TargetType="Border">
             <Setter Property="CornerRadius" Value="10"/>
-            <Setter Property="Background" Value="#26262C"/>
+            <Setter Property="Background" Value="{StaticResource Ctl}"/>
             <Setter Property="Padding" Value="9,3"/>
             <Setter Property="VerticalAlignment" Value="Top"/>
         </Style>
@@ -57,9 +57,9 @@
                 <TextBlock Text="Slide · Next · Notes · Teleprompter over NDI" Foreground="{StaticResource Dim}" FontSize="12"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-            <Image Source="Assets/showstream-white.png" Height="22" Opacity="0.55" Margin="0,0,18,0" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+            <Rectangle Width="59.7" Height="22" Opacity="0.55" Fill="{StaticResource Text}" Margin="0,0,18,0" VerticalAlignment="Center"><Rectangle.OpacityMask><ImageBrush ImageSource="Assets/showstream-white.png" Stretch="Uniform"/></Rectangle.OpacityMask></Rectangle>
             <Border x:Name="PptPill" VerticalAlignment="Center" CornerRadius="16" Padding="14,7"
-                    Background="#1E1E24" BorderBrush="{StaticResource Line}" BorderThickness="1">
+                    Background="{StaticResource Chip}" BorderBrush="{StaticResource Line}" BorderThickness="1">
                 <StackPanel Orientation="Horizontal">
                     <Ellipse x:Name="PptDot" Width="9" Height="9" Fill="{StaticResource Idle}" Margin="0,0,9,0"/>
                     <TextBlock x:Name="PptStatus" Text="PowerPoint: …" FontWeight="SemiBold"/>
@@ -129,8 +129,8 @@
                     </Grid>
                 </Border>
 
-                <Border x:Name="ErrorCard" Style="{StaticResource CardStyle}" Background="#2A1416" BorderBrush="#5A2228" Visibility="Collapsed">
-                    <TextBlock x:Name="ErrorText" Foreground="#FF8A80" TextWrapping="Wrap"/>
+                <Border x:Name="ErrorCard" Style="{StaticResource CardStyle}" Background="{StaticResource ErrBg}" BorderBrush="{StaticResource ErrLine}" Visibility="Collapsed">
+                    <TextBlock x:Name="ErrorText" Foreground="{StaticResource ErrText}" TextWrapping="Wrap"/>
                 </Border>
 
                 <TextBlock Text="NOTES REMOTE" Style="{StaticResource Section}" Margin="0,8,0,8"/>

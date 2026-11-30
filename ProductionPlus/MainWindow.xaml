@@ -11,21 +11,14 @@
         </Grid.RowDefinitions>
 
         <!-- header band -->
-        <Border Grid.Row="0" Padding="28,22">
-            <Border.Background>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                    <GradientStop Color="#2A1426" Offset="0"/>
-                    <GradientStop Color="#18142A" Offset="0.55"/>
-                    <GradientStop Color="#0E0E11" Offset="1"/>
-                </LinearGradientBrush>
-            </Border.Background>
+        <Border Grid.Row="0" Padding="28,22" Background="{StaticResource HeaderBg}">
             <DockPanel>
                 <Image DockPanel.Dock="Left" Source="Assets/prodplus_256.png" Width="64" Height="64" Margin="0,0,18,0" RenderOptions.BitmapScalingMode="HighQuality"/>
                 <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center">
                     <TextBlock Text="Production+" FontSize="28" FontWeight="Bold" FontFamily="Bahnschrift"/>
                     <TextBlock Text="Showstream live production suite · NDI tools for PowerPoint, placeholders, prompting and timers" Foreground="{StaticResource Dim}" FontSize="13"/>
                 </StackPanel>
-                <Image Source="Assets/showstream-white.png" Height="28" Opacity="0.7" HorizontalAlignment="Right" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+                <Rectangle Width="76.0" Height="28" Opacity="0.7" Fill="{StaticResource Text}" HorizontalAlignment="Right" VerticalAlignment="Center"><Rectangle.OpacityMask><ImageBrush ImageSource="Assets/showstream-white.png" Stretch="Uniform"/></Rectangle.OpacityMask></Rectangle>
             </DockPanel>
         </Border>
         <Rectangle Grid.Row="0" Height="3" VerticalAlignment="Bottom">
@@ -54,7 +47,7 @@
                 <Ellipse x:Name="NdiDot" Width="9" Height="9" Margin="0,0,9,0" Fill="{StaticResource Idle}"/>
                 <TextBlock x:Name="NdiText" Foreground="{StaticResource Dim}"/>
                 <TextBlock x:Name="NdiLink" Margin="8,0,0,0" Visibility="Collapsed">
-                    <Hyperlink NavigateUri="https://ndi.video/tools/" RequestNavigate="Link_Navigate" Foreground="#9A75FF">Get NDI Tools (free)</Hyperlink>
+                    <Hyperlink NavigateUri="https://ndi.video/tools/" RequestNavigate="Link_Navigate" Foreground="{StaticResource Accent}">Get NDI Tools (free)</Hyperlink>
                 </TextBlock>
             </StackPanel>
         </DockPanel>

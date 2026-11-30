@@ -13,6 +13,7 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        Showstream.Theming.ThemeManager.Init(this);
         // hidden diagnostic: TimerPlus.exe --grab "NDI NAME" out.png [seconds]
         if (e.Args.Length >= 3 && e.Args[0] == "--grab")
         {

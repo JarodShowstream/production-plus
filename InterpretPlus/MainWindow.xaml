@@ -9,7 +9,7 @@
         <Style x:Key="Huge" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="FontSize" Value="20"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="Padding" Value="0,16"/></Style>
         <Style x:Key="Toggle" TargetType="ToggleButton"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="0,10"/><Setter Property="Margin" Value="0,0,6,0"/><Setter Property="Foreground" Value="{StaticResource Text}"/>
             <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
-                <Border x:Name="b" CornerRadius="8" Background="#26262C" BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="{TemplateBinding Padding}">
+                <Border x:Name="b" CornerRadius="8" Background="{StaticResource Ctl}" BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="{TemplateBinding Padding}">
                     <ContentPresenter HorizontalAlignment="Center"/></Border>
                 <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource Accent}"/></Trigger></ControlTemplate.Triggers>
             </ControlTemplate></Setter.Value></Setter></Style>
@@ -26,8 +26,8 @@
                 <TextBlock Text="English ⇄ French interpretation with live passthrough" Foreground="{StaticResource Dim}" FontSize="12"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <Image Source="Assets/showstream-white.png" Height="22" Opacity="0.55" Margin="0,0,18,0" RenderOptions.BitmapScalingMode="HighQuality"/>
-                <Border CornerRadius="16" Padding="14,7" Background="#1E1E24" BorderBrush="{StaticResource Line}" BorderThickness="1">
+                <Rectangle Width="59.7" Height="22" Opacity="0.55" Fill="{StaticResource Text}" Margin="0,0,18,0"><Rectangle.OpacityMask><ImageBrush ImageSource="Assets/showstream-white.png" Stretch="Uniform"/></Rectangle.OpacityMask></Rectangle>
+                <Border CornerRadius="16" Padding="14,7" Background="{StaticResource Chip}" BorderBrush="{StaticResource Line}" BorderThickness="1">
                     <StackPanel Orientation="Horizontal"><Ellipse x:Name="EngineLight" Style="{StaticResource Light}"/><TextBlock x:Name="EngineText" Text="Stopped" FontWeight="SemiBold"/></StackPanel>
                 </Border>
             </StackPanel>
@@ -156,7 +156,7 @@
                     <TextBox x:Name="GlossaryBox" AcceptsReturn="True" Height="90" VerticalScrollBarVisibility="Auto" TextChanged="Any_Changed" FontFamily="Cascadia Mono, Consolas"/>
                 </DockPanel>
             </Border>
-            <Border CornerRadius="10" BorderBrush="{StaticResource Line}" BorderThickness="1" Background="#111114">
+            <Border CornerRadius="10" BorderBrush="{StaticResource Line}" BorderThickness="1" Background="{StaticResource Deep}">
                 <ListView x:Name="TranscriptList" Background="Transparent" BorderThickness="0" Foreground="{StaticResource Text}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListView.ItemTemplate>
                         <DataTemplate>
@@ -164,10 +164,10 @@
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="80"/><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                 <StackPanel>
                                     <TextBlock Text="{Binding TimeText}" FontFamily="Cascadia Mono, Consolas" Foreground="{StaticResource Dim}" FontSize="12"/>
-                                    <Border CornerRadius="6" Background="{Binding LangBrush}" Padding="6,1" HorizontalAlignment="Left" Margin="0,4,0,0"><TextBlock Text="{Binding LangText}" FontWeight="Bold" FontSize="11"/></Border>
+                                    <Border CornerRadius="6" Background="{Binding LangBrush}" Padding="6,1" HorizontalAlignment="Left" Margin="0,4,0,0"><TextBlock Text="{Binding LangText}" Foreground="White" FontWeight="Bold" FontSize="11"/></Border>
                                 </StackPanel>
                                 <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" FontSize="15"/>
-                                <TextBlock Grid.Column="3" Text="{Binding Translation}" TextWrapping="Wrap" FontSize="15" Foreground="#C9B6FF"/>
+                                <TextBlock Grid.Column="3" Text="{Binding Translation}" TextWrapping="Wrap" FontSize="15" Foreground="{StaticResource SoftText}"/>
                             </Grid>
                         </DataTemplate>
                     </ListView.ItemTemplate>

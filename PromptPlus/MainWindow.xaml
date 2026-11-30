@@ -64,8 +64,8 @@
                 <TextBlock Text="Script prompter · Prompter + DSM feeds over NDI" Foreground="{StaticResource Dim}" FontSize="12"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <Image Source="Assets/showstream-white.png" Height="22" Opacity="0.55" Margin="0,0,18,0" RenderOptions.BitmapScalingMode="HighQuality"/>
-                <Border CornerRadius="16" Padding="14,7" Background="#1E1E24" BorderBrush="{StaticResource Line}" BorderThickness="1">
+                <Rectangle Width="59.7" Height="22" Opacity="0.55" Fill="{StaticResource Text}" Margin="0,0,18,0"><Rectangle.OpacityMask><ImageBrush ImageSource="Assets/showstream-white.png" Stretch="Uniform"/></Rectangle.OpacityMask></Rectangle>
+                <Border CornerRadius="16" Padding="14,7" Background="{StaticResource Chip}" BorderBrush="{StaticResource Line}" BorderThickness="1">
                     <StackPanel Orientation="Horizontal">
                         <Ellipse x:Name="NdiDot" Width="9" Height="9" Fill="{StaticResource Idle}" Margin="0,0,9,0"/>
                         <TextBlock x:Name="NdiStatus" Text="Starting…" FontWeight="SemiBold"/>
@@ -102,6 +102,7 @@
                     <TextBlock x:Name="FileInfo" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                 </DockPanel>
                 <Border x:Name="EditorHost" CornerRadius="8" BorderBrush="{StaticResource Line}" BorderThickness="1" Background="#111114" ClipToBounds="True">
+            <Border.Resources><ResourceDictionary Source="Themes/AlwaysDark.xaml"/></Border.Resources>
                     <RichTextBox x:Name="Editor" Background="Transparent" Foreground="#E8E8EE" BorderThickness="0" Padding="20,16"
                                  FontFamily="Segoe UI" FontSize="18" AcceptsTab="True" SpellCheck.IsEnabled="True"
                                  VerticalScrollBarVisibility="Auto" CaretBrush="White" SelectionBrush="#3D9BFF"
@@ -168,7 +169,7 @@
                         </Grid>
                         <Button x:Name="PromptModeBtn" Content="🎬  Prompt mode  (F9)" Padding="0,9" Margin="0,0,0,10" FontWeight="SemiBold" Click="PromptMode_Click"
                                 ToolTip="Full-window operator view: big live picture, mouse wheel = speed, click = run/pause"/>
-                        <Border Background="#121215" CornerRadius="8" Padding="12,9">
+                        <Border Background="{StaticResource Deep}" CornerRadius="8" Padding="12,9">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
                                 <StackPanel><TextBlock Text="ELAPSED" Style="{StaticResource Section}" Margin="0,0,0,2"/><TextBlock x:Name="ElapsedVal" FontSize="20" FontWeight="SemiBold" FontFamily="Cascadia Mono, Consolas" Text="0:00"/></StackPanel>
@@ -323,7 +324,7 @@
                                     <TextBox x:Name="PortBox" Grid.Column="1" TextChanged="Output_Changed"/>
                                     <Button x:Name="ApplyBtn" Grid.Column="2" Content="Apply &amp; restart feeds" HorizontalAlignment="Right" Padding="14,7" Click="Apply_Click" IsEnabled="False"/>
                                 </Grid>
-                                <Border Background="#121215" CornerRadius="10" Padding="12" Margin="0,4,0,0">
+                                <Border Background="{StaticResource Deep}" CornerRadius="10" Padding="12" Margin="0,4,0,0">
                                     <Grid>
                                         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <StackPanel>
@@ -350,6 +351,7 @@
         <!-- ===== prompt mode (full-window operator view) ===== -->
         <Grid x:Name="PromptMode" Grid.RowSpan="2" Grid.ColumnSpan="3" Margin="-20,-14,-20,-16" Background="Black" Visibility="Collapsed"
               Focusable="True" FocusVisualStyle="{x:Null}" MouseWheel="PromptMode_Wheel">
+            <Grid.Resources><ResourceDictionary Source="Themes/AlwaysDark.xaml"/></Grid.Resources>
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <Grid Grid.Row="1">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -430,6 +432,7 @@
         <!-- Find bar (Ctrl+F), over both the editor and prompt mode -->
         <Border x:Name="FindBar" Grid.RowSpan="2" Grid.ColumnSpan="3" Panel.ZIndex="50" HorizontalAlignment="Right" VerticalAlignment="Top"
                 Margin="0,52,24,0" Padding="10,8" CornerRadius="10" Background="#F0202026" BorderBrush="{StaticResource Line}" BorderThickness="1" Visibility="Collapsed">
+            <Border.Resources><ResourceDictionary Source="Themes/AlwaysDark.xaml"/></Border.Resources>
             <StackPanel Orientation="Horizontal">
                 <TextBlock Text="Find" Foreground="{StaticResource Dim}" VerticalAlignment="Center" Margin="2,0,10,0"/>
                 <TextBox x:Name="FindBox" Width="240" VerticalAlignment="Center" TextChanged="FindBox_Changed"/>
