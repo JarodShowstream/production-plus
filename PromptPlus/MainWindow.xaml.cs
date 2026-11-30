@@ -684,9 +684,97 @@ public partial class MainWindow : Window, IAppHost
         }
     }
 
+    // ================================================================ find (Ctrl+F)
+    private List<(TextPointer start, TextPointer end, int para)> _hits = new();
+    private int _hit = -1;
+
+    private void OpenFind()
+    {
+        var sel = Editor.Selection.Text.Trim();
+        if (sel.Length is > 0 and < 60 && !sel.Contains('\n')) FindBox.Text = sel;
+        FindBar.Visibility = Visibility.Visible;
+        FindBox.Focus(); Keyboard.Focus(FindBox); FindBox.SelectAll();
+        RunFind(keepPlace: true);
+    }
+
+    private void CloseFind()
+    {
+        FindBar.Visibility = Visibility.Collapsed;
+        if (_promptMode) Keyboard.Focus(PromptMode); else Editor.Focus();
+    }
+
+    private void FindBox_Changed(object sender, TextChangedEventArgs e) => RunFind(keepPlace: true);
+    private void FindNext_Click(object sender, RoutedEventArgs e) => Step(1);
+    private void FindPrev_Click(object sender, RoutedEventArgs e) => Step(-1);
+    private void FindClose_Click(object sender, RoutedEventArgs e) => CloseFind();
+
+    /// <summary>All matches in the script (case-insensitive); keepPlace starts from the caret.</summary>
+    private void RunFind(bool keepPlace)
+    {
+        _hits.Clear(); _hit = -1;
+        string q = FindBox.Text;
+        if (q.Length == 0) { FindCount.Text = ""; return; }
+        var flat = ScriptIO.Flat(Editor.Document);
+        for (int pi = 0; pi < flat.Count; pi++)
+        {
+            // walk the paragraph's text runs, keeping a map from character index to TextPointer
+            var text = new System.Text.StringBuilder(); var map = new List<TextPointer>();
+            for (var tp = flat[pi].ContentStart; tp != null && tp.CompareTo(flat[pi].ContentEnd) < 0; tp = tp.GetNextContextPosition(LogicalDirection.Forward))
+            {
+                if (tp.GetPointerContext(LogicalDirection.Forward) != TextPointerContext.Text) continue;
+                string run = tp.GetTextInRun(LogicalDirection.Forward);
+                for (int k = 0; k < run.Length; k++) { text.Append(run[k]); map.Add(tp.GetPositionAtOffset(k)!); }
+                map.Add(tp.GetPositionAtOffset(run.Length)!); text.Append('\u0001');   // run boundary (never matches)
+                map.RemoveAt(map.Count - 1); map.Add(tp.GetPositionAtOffset(run.Length)!);
+            }
+            string s = text.ToString();
+            for (int i = s.IndexOf(q, StringComparison.OrdinalIgnoreCase); i >= 0; i = s.IndexOf(q, i + 1, StringComparison.OrdinalIgnoreCase))
+            {
+                int endIdx = i + q.Length;
+                if (endIdx > map.Count) break;
+                var end = endIdx < map.Count ? map[endIdx] : flat[pi].ContentEnd;
+                _hits.Add((map[i], endIdx - 1 < map.Count ? map[endIdx - 1].GetPositionAtOffset(1) ?? end : end, pi));
+            }
+        }
+        if (_hits.Count == 0) { FindCount.Text = "no match"; return; }
+        _hit = keepPlace ? Math.Max(0, _hits.FindIndex(h => h.start.CompareTo(Editor.CaretPosition) >= 0)) : 0;
+        Show();
+    }
+
+    private void Step(int dir)
+    {
+        if (_hits.Count == 0) { RunFind(false); return; }
+        _hit = (_hit + dir + _hits.Count) % _hits.Count;
+        Show();
+    }
+
+    /// <summary>Select the match in the script and bring the prompter to it (unless it's running).</summary>
+    private void Show()
+    {
+        var h = _hits[_hit];
+        FindCount.Text = $"{_hit + 1} of {_hits.Count}";
+        Editor.Selection.Select(h.start, h.end);
+        h.start.Paragraph?.BringIntoView();
+        if (Out?.Status.AutoPlaying != true)
+        {
+            if (_scriptTimer.IsEnabled) { _scriptTimer.Stop(); PushScript(); }
+            Out?.JumpToParagraph(h.para);
+            _lastFollowPara = h.para;
+        }
+    }
+
     private void OnKey(object sender, KeyEventArgs e)
     {
         bool ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+        if (ctrl && e.Key == Key.F) { OpenFind(); e.Handled = true; return; }
+        if (FindBar.Visibility == Visibility.Visible && FindBox.IsKeyboardFocused)
+        {
+            if (e.Key == Key.Escape) { CloseFind(); e.Handled = true; }
+            else if (e.Key == Key.Enter) { Step(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1); e.Handled = true; }
+            else if (e.Key == Key.F3) { Step(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1); e.Handled = true; }
+            return;   // typing in the find box: no prompter keys
+        }
+        if (e.Key == Key.F3 && _hits.Count > 0) { Step(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1); e.Handled = true; return; }
         if (e.Key == Key.F9) { SetPromptMode(!_promptMode); e.Handled = true; return; }
         if (_promptMode)
         {
