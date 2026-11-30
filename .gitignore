@@ -16,3 +16,6 @@ ProdPlusCompanion/*.tgz
 
 # rendered at build time by tools/phil
 tools/phil/out/
+
+# Interpret+ local translation pack (built/downloaded, never committed)
+InterpretPlus/pack-build/
