@@ -13,7 +13,7 @@ using System.Windows.Threading;
 
 namespace ProductionPlus;
 
-/// <summary>Launcher for the Production+ suite: open or switch to PPT+, Placeholder+, Prompt+ and Timer+.</summary>
+/// <summary>Launcher for the Production+ suite: open or switch to PPT+, Placeholder+, Prompt+, Timer+ and Interpret+.</summary>
 public partial class MainWindow : Window
 {
     private sealed record AppInfo(string Name, string Exe, string Logo, string Accent, string Tagline, string Detail);
@@ -28,6 +28,8 @@ public partial class MainWindow : Window
             "Write or import scripts, prompt with mirror and DSM feeds, and let offline Whisper follow the presenter."),
         new("Timer+", "TimerPlus.exe", "timerplus_256.png", "#FF8A1F", "NDI timers & clocks for overlays",
             "Countdown that runs into +over time, with transparent feeds, colour warnings and Companion control."),
+        new("Interpret+", "InterpretPlus.exe", "interpretplus_256.png", "#9B6BFF", "English ⇄ French interpretation",
+            "Live EN/FR interpreter channels for Zoom: passthrough plus spoken translation, transcript and solo bus."),
     };
 
     private sealed class Card { public required AppInfo App; public required Ellipse Dot; public required TextBlock State; public required Button Go; }

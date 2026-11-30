@@ -1,5 +1,5 @@
 ﻿# Builds an installer:  build.ps1 [-Product ProductionPlus|PPTPlus|PlaceholderPlus|PromptPlus] [-SkipPublish] [-Version 1.2.3]
-#  ProductionPlus = the whole suite (launcher + PPT+ + Placeholder+ + Prompt+ + Timer+) in one installer, sharing one runtime.
+#  ProductionPlus = the whole suite (launcher + PPT+ + Placeholder+ + Prompt+ + Timer+ + Interpret+) in one installer, sharing one runtime.
 #  1. publishes the app(s) as a self-contained folder (<dist>\app)
 #  2. builds the small uninstaller
 #  3. zips the app and embeds app + uninstaller into "<Name> Setup.exe"
@@ -10,8 +10,8 @@ $p = @{
   ProductionPlus = @{ Proj = "SUITE"; Name = "Production+"; Exe = "ProductionPlus.exe"; Tag = "Showstream live production suite"; Assets = "ProductionPlus\Assets"; Logo = "prodplus_256.png"; Icon = "prodplus.ico"; Dist = "dist_prod"
     # ';' must be escaped as %3B on the MSBuild command line
     Extra = @("-p:SetupStartFolder=Production+",
-              "-p:SetupShortcuts=Production+|ProductionPlus.exe|Production+ suite launcher%3BPPT+|PptNdi.exe|PowerPoint presenter view to NDI%3BPlaceholder+|PlaceholderPlus.exe|NDI placeholders and test signal%3BPrompt+|PromptPlus.exe|Script prompter with voice follow%3BTimer+|TimerPlus.exe|NDI timers and clocks",
-              "-p:SetupProcs=ProductionPlus%3BPptNdi%3BPlaceholderPlus%3BPromptPlus%3BTimerPlus",
+              "-p:SetupShortcuts=Production+|ProductionPlus.exe|Production+ suite launcher%3BPPT+|PptNdi.exe|PowerPoint presenter view to NDI%3BPlaceholder+|PlaceholderPlus.exe|NDI placeholders and test signal%3BPrompt+|PromptPlus.exe|Script prompter with voice follow%3BTimer+|TimerPlus.exe|NDI timers and clocks%3BInterpret+|InterpretPlus.exe|English-French interpretation",
+              "-p:SetupProcs=ProductionPlus%3BPptNdi%3BPlaceholderPlus%3BPromptPlus%3BTimerPlus%3BInterpretPlus",
               "-p:SetupLegacy=PPTPlus%3BPlaceholderPlus%3BPromptPlus%3BCamPlus") }
   PPTPlus = @{ Proj = "PptNdi\PptNdi.csproj"; Name = "PPT+"; Exe = "PptNdi.exe"; Tag = "PowerPoint presenter view to NDI"; Assets = "PptNdi\Assets"; Logo = "pptplus_256.png"; Icon = "pptplus.ico"; Dist = "dist" }
   PromptPlus = @{ Proj = "PromptPlus\PromptPlus.csproj"; Name = "Prompt+"; Exe = "PromptPlus.exe"; Tag = "Script prompter with Prompter and DSM feeds over NDI"; Assets = "PromptPlus\Assets"; Logo = "promptplus_256.png"; Icon = "promptplus.ico"; Dist = "dist_prompt" }

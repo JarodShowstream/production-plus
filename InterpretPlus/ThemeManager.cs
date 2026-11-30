@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using Microsoft.Win32;
@@ -10,7 +12,8 @@ using Microsoft.Win32;
 namespace Showstream.Theming;
 
 /// <summary>
-/// Light or dark, following Windows (Settings → Personalisation → Colours → app mode), live.
+/// Light or dark: Auto follows Windows (Settings → Personalisation → Colours → app mode), or forced Light / Dark.
+/// The choice is shared by every Showstream app (%APPDATA%\Showstream\theme.txt) and changes them all live.
 /// The neutral palette brushes in Themes/Dark.xaml bind their colour to <see cref="Live"/>; a bound brush
 /// can't be frozen, so changing Live repaints every control. Accent colours stay the same in both modes.
 /// Areas that must stay dark (prompter picture, its bars) use Themes/AlwaysDark.xaml, which has fixed colours.
@@ -36,6 +39,10 @@ public static class ThemeManager
     /// <summary>The live palette the theme file binds to: {Binding [Bg], Source={x:Static th:ThemeManager.Live}}.</summary>
     public static Palette Live { get; } = new();
     public static bool IsLight { get; private set; }
+    /// <summary>auto | light | dark, shared by every Showstream app.</summary>
+    public static string Mode { get; private set; } = "auto";
+    static readonly string PrefFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Showstream", "theme.txt");
+    static FileSystemWatcher? _watch;
     public static event Action? Changed;
 
     public sealed class Palette : INotifyPropertyChanged
@@ -57,12 +64,39 @@ public static class ThemeManager
     public static void Init(Application app)
     {
         EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((s, _) => TitleBar((Window)s)));
-        Apply(ReadWindows());
+        Mode = ReadMode();
+        Apply(Wanted());
         SystemEvents.UserPreferenceChanged += (_, e) =>
         {
             if (e.Category != UserPreferenceCategory.General) return;
-            app.Dispatcher.BeginInvoke(() => { var light = ReadWindows(); if (light != IsLight) Apply(light); });
+            app.Dispatcher.BeginInvoke(Refresh);
         };
+        // another Showstream app changed the choice
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(PrefFile)!);
+            _watch = new FileSystemWatcher(Path.GetDirectoryName(PrefFile)!, "theme.txt") { NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size };
+            FileSystemEventHandler h = (_, _) => app.Dispatcher.BeginInvoke(() => { Mode = ReadMode(); Refresh(); });
+            _watch.Changed += h; _watch.Created += h; _watch.EnableRaisingEvents = true;
+        }
+        catch { }
+    }
+
+    static void Refresh() { var light = Wanted(); if (light != IsLight) Apply(light); else Changed?.Invoke(); }
+    static bool Wanted() => Mode == "light" || (Mode != "dark" && ReadWindows());
+
+    static string ReadMode()
+    {
+        try { var m = File.ReadAllText(PrefFile).Trim().ToLowerInvariant(); return m is "light" or "dark" ? m : "auto"; }
+        catch { return "auto"; }
+    }
+
+    /// <summary>Auto → Light → Dark → Auto; saved for every Showstream app.</summary>
+    public static void Cycle()
+    {
+        Mode = Mode switch { "auto" => "light", "light" => "dark", _ => "auto" };
+        try { Directory.CreateDirectory(Path.GetDirectoryName(PrefFile)!); File.WriteAllText(PrefFile, Mode); } catch { }
+        Refresh();
     }
 
     static bool ReadWindows()
@@ -98,5 +132,28 @@ public static class ThemeManager
             DwmSetWindowAttribute(h, 20, ref dark, sizeof(int));
         }
         catch { }
+    }
+}
+
+/// <summary>Small header button: ◐ Auto (follows Windows), ☀ Light, ☾ Dark. Click to switch; every app follows.</summary>
+public sealed class ThemeToggle : Button
+{
+    public ThemeToggle()
+    {
+        SetResourceReference(StyleProperty, typeof(Button)); // same look as the app's buttons
+        Padding = new Thickness(12, 6, 12, 6); MinWidth = 84; Focusable = false;
+        Click += (_, _) => ThemeManager.Cycle();
+        Loaded += (_, _) => { Show(); ThemeManager.Changed += Show; };
+        Unloaded += (_, _) => ThemeManager.Changed -= Show;
+    }
+    void Show()
+    {
+        var (glyph, text) = ThemeManager.Mode switch { "light" => ("\uE706", "Light"), "dark" => ("\uE708", "Dark"), _ => ("\uE771", "Auto") };
+        var sp = new StackPanel { Orientation = Orientation.Horizontal };
+        sp.Children.Add(new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 13, Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center });
+        sp.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
+        Content = sp;
+        ToolTip = ThemeManager.Mode == "auto" ? "Theme follows Windows (now " + (ThemeManager.IsLight ? "light" : "dark") + "). Click for Light, then Dark."
+                                              : $"Theme: {ThemeManager.Mode}. Click to switch. Applies to every Showstream app.";
     }
 }

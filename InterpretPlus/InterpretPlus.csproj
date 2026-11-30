@@ -27,6 +27,8 @@
     <Compile Remove="pack-build\**;engine\**" />
     <None Remove="pack-build\**" />
     <None Include="engine\worker.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="engine\fetch_models.py" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="engine\install_pack.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Resource Include="Assets\interpretplus_256.png" />
     <Resource Include="Assets\interpretplus_1024.png" />
     <Resource Include="Assets\showstream-white.png" />

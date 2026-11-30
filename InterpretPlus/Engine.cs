@@ -30,10 +30,14 @@ public sealed class LocalEngine : IEngine
 
     public LocalEngine(string packDir) { _pack = packDir; }
 
+    public static string InstalledPack => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InterpretPlus", "pack");
+    public static bool PackReady(string dir) => File.Exists(Path.Combine(dir, "py", "Scripts", "python.exe")) && Directory.Exists(Path.Combine(dir, "models"))
+                                                 && (File.Exists(Path.Combine(dir, "pack.ok")) || dir.EndsWith("pack-build", StringComparison.OrdinalIgnoreCase));
+
     public static string DefaultPack()
     {
-        var installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "InterpretPlus", "pack");
-        if (File.Exists(Path.Combine(installed, "py", "Scripts", "python.exe"))) return installed;
+        var installed = InstalledPack;
+        if (File.Exists(Path.Combine(installed, "pack.ok"))) return installed;
         // development: the pack built next to the sources
         for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
         {
@@ -49,7 +53,7 @@ public sealed class LocalEngine : IEngine
     {
         var py = Path.Combine(_pack, "py", "Scripts", "python.exe");
         var worker = Path.Combine(AppContext.BaseDirectory, "engine", "worker.py");
-        if (!File.Exists(py)) throw new FileNotFoundException("The local translation pack isn't installed. Download it from Settings, or use Cloud.");
+        if (!PackReady(_pack)) throw new FileNotFoundException("The local engine isn't installed yet. Click Install local engine (in ENGINE).");
         var psi = new ProcessStartInfo(py, $"-u \"{worker}\"")
         {
             UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
@@ -112,5 +116,31 @@ public sealed class LocalEngine : IEngine
     public void Dispose()
     {
         try { _p?.StandardInput.Close(); if (_p != null && !_p.WaitForExit(1500)) _p.Kill(); } catch { }
+    }
+}
+
+/// <summary>Runs engine\install_pack.ps1 to put the local engine on this PC (about 5 GB, no admin).</summary>
+public static class EngineSetup
+{
+    public static async Task Install(string pack, Action<string> progress, CancellationToken ct)
+    {
+        var script = Path.Combine(AppContext.BaseDirectory, "engine", "install_pack.ps1");
+        var psi = new ProcessStartInfo("powershell.exe", $"-NoProfile -ExecutionPolicy Bypass -File \"{script}\" -Pack \"{pack}\"")
+        { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        using var p = Process.Start(psi)!;
+        string? failed = null;
+        p.ErrorDataReceived += (_, e) => { };
+        p.BeginErrorReadLine();
+        using var reg = ct.Register(() => { try { p.Kill(true); } catch { } });
+        string? line;
+        while ((line = await p.StandardOutput.ReadLineAsync()) != null)
+        {
+            if (line.StartsWith("STEP ")) progress(line[5..]);
+            else if (line.StartsWith("FAILED ")) failed = line[7..];
+        }
+        await p.WaitForExitAsync();
+        ct.ThrowIfCancellationRequested();
+        if (p.ExitCode != 0 || !File.Exists(Path.Combine(pack, "pack.ok")))
+            throw new InvalidOperationException(failed ?? $"The install stopped (exit {p.ExitCode}). Details: {Path.Combine(pack, "install.log")}");
     }
 }

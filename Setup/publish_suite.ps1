@@ -1,11 +1,11 @@
-# Publishes the Production+ suite (launcher + PPT+ + Placeholder+ + Prompt+) into ONE self-contained
+﻿# Publishes the Production+ suite (launcher + PPT+ + Placeholder+ + Prompt+) into ONE self-contained
 # folder (dist_prod\app). The apps share a single copy of the .NET runtime.
 param([string]$Version = "1.0.0")
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 $out = Join-Path $root "dist_prod\app"
 Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
-$projects = @("ProductionPlus\ProductionPlus.csproj", "PptNdi\PptNdi.csproj", "CamPlus\CamPlus.csproj", "PromptPlus\PromptPlus.csproj", "TimerPlus\TimerPlus.csproj")
+$projects = @("ProductionPlus\ProductionPlus.csproj", "PptNdi\PptNdi.csproj", "CamPlus\CamPlus.csproj", "PromptPlus\PromptPlus.csproj", "TimerPlus\TimerPlus.csproj", "InterpretPlus\InterpretPlus.csproj")
 foreach ($p in $projects) {
     $name = [IO.Path]::GetFileNameWithoutExtension($p)
     dotnet publish "$root\$p" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=none "-p:Version=$Version" "-p:OutDir=$root\build_suite\$name\" -o $out

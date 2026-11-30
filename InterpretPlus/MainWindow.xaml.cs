@@ -38,6 +38,7 @@ public partial class MainWindow : Window
         FillRecent(); PresetBox.Text = _s.LastPreset;
         Loaded += async (_, _) =>
         {
+            ShowSetup();
             ShowSignIn();
             try { if (await _helper.Restore()) MeetingStatus.Text = "Signed in from last time."; }
             catch (Exception ex) { SignInText.Text = ex.Message; }
@@ -148,6 +149,52 @@ public partial class MainWindow : Window
     }
 
     void Clear_Click(object sender, RoutedEventArgs e) { _rows.Clear(); _all.Clear(); }
+
+    // ---------- local engine install ----------
+
+    CancellationTokenSource? _setup;
+
+    string PackDir => string.IsNullOrEmpty(_s.PackDir) ? LocalEngine.DefaultPack() : _s.PackDir;
+
+    void ShowSetup()
+    {
+        bool ready = LocalEngine.PackReady(PackDir);
+        SetupPanel.Visibility = ready && _setup == null ? Visibility.Collapsed : Visibility.Visible;
+        StartBtn.IsEnabled = ready || _s.Engine == "cloud";
+    }
+
+    async void Setup_Click(object sender, RoutedEventArgs e)
+    {
+        if (_setup != null)
+        {
+            if (MessageBox.Show(this, "Stop installing the local engine? You can start again later; finished parts are kept.", "Interpret+", MessageBoxButton.OKCancel) == MessageBoxResult.OK)
+                _setup.Cancel();
+            return;
+        }
+        _setup = new CancellationTokenSource();
+        SetupBtn.Content = "Cancel"; SetupBtn.Style = (Style)FindResource(typeof(Button));
+        SetupBar.Visibility = Visibility.Visible; SetupBar.Value = 0;
+        SetupText.Text = "Starting…";
+        try
+        {
+            await EngineSetup.Install(LocalEngine.InstalledPack, step => Dispatcher.BeginInvoke(() =>
+            {
+                SetupText.Text = step;
+                if (int.TryParse(step.Split('/')[0], out var n)) SetupBar.Value = n - 1;
+            }), _setup.Token);
+            _s.PackDir = ""; _s.Save();
+            SetupText.Text = "Local engine installed.";
+        }
+        catch (OperationCanceledException) { SetupText.Text = "Install stopped. Click Install local engine to carry on."; }
+        catch (Exception ex) { SetupText.Text = "Install failed: " + ex.Message; }
+        finally
+        {
+            _setup.Dispose(); _setup = null;
+            SetupBtn.Content = "Install local engine"; SetupBtn.Style = (Style)FindResource("AccentButton");
+            SetupBar.Visibility = Visibility.Collapsed;
+            ShowSetup();
+        }
+    }
 
     // ---------- Zoom sign-in ----------
 
