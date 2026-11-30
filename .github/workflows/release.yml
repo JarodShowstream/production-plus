@@ -63,7 +63,7 @@ jobs:
 
             Already installed? Use **Update** in the Production+ launcher.
 
-            It installs the whole suite (Production+ launcher, PPT+, Placeholder+, Prompt+, Timer+, Interpret+) and the Companion module files.
+            It installs the whole suite (Production+ launcher, PPT+, Placeholder+, Prompt+, Timer+, Interpret+, Captions+) and the Companion module files.
             If the PC is missing the **NDI Runtime** or the **Microsoft Visual C++ runtime**, setup downloads them from
             NDI's and Microsoft's official sites, checks their signatures and installs them (Windows asks once for admin permission).
             The Whisper voice model for voice follow is included.

@@ -13,7 +13,7 @@ using System.Windows.Threading;
 
 namespace ProductionPlus;
 
-/// <summary>Launcher for the Production+ suite: open or switch to PPT+, Placeholder+, Prompt+, Timer+ and Interpret+.</summary>
+/// <summary>Launcher for the Production+ suite: open or switch to PPT+, Placeholder+, Prompt+, Timer+, Interpret+ and Captions+.</summary>
 public partial class MainWindow : Window
 {
     private sealed record AppInfo(string Name, string Exe, string Logo, string Accent, string Tagline, string Detail);
@@ -30,6 +30,8 @@ public partial class MainWindow : Window
             "Countdown that runs into +over time, with transparent feeds, colour warnings and Companion control."),
         new("Interpret+", "InterpretPlus.exe", "interpretplus_256.png", "#9B6BFF", "English ⇄ French interpretation",
             "Live EN/FR interpreter channels for Zoom: passthrough plus spoken translation, transcript and solo bus."),
+        new("Captions+", "CaptionsPlus.exe", "captionsplus_256.png", "#14B4E6", "Live captions over NDI",
+            "Automatic, confirmed-word captions from your mixer: speaker names and colours, roll-up or pop-on, transparent feed."),
     };
 
     private sealed class Card { public required AppInfo App; public required Ellipse Dot; public required TextBlock State; public required Button Go; }
@@ -55,10 +57,10 @@ public partial class MainWindow : Window
     private Card BuildCard(AppInfo a)
     {
         var accent = Hex(a.Accent);
-        var logo = new Image { Width = 96, Height = 96, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 16),
+        var logo = new Image { Width = 64, Height = 64, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 12),
             Source = new BitmapImage(new Uri($"pack://application:,,,/Assets/{a.Logo}")) };
         RenderOptions.SetBitmapScalingMode(logo, BitmapScalingMode.HighQuality);
-        var name = new TextBlock { Text = a.Name, FontSize = 26, FontWeight = FontWeights.Bold, FontFamily = new FontFamily("Bahnschrift") };
+        var name = new TextBlock { Text = a.Name, FontSize = 23, FontWeight = FontWeights.Bold, FontFamily = new FontFamily("Bahnschrift") };
         var tag = new TextBlock { Text = a.Tagline, Foreground = accent, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 2, 0, 10) };
         var detail = new TextBlock { Text = a.Detail, Style = (Style)FindResource("Hint"), FontSize = 12.5, LineHeight = 18 };
         var dot = new Ellipse { Width = 9, Height = 9, Margin = new Thickness(0, 0, 8, 0), Fill = (Brush)FindResource("Idle") };
@@ -79,7 +81,7 @@ public partial class MainWindow : Window
         grid.Children.Add(top);
         Grid.SetRow(bottom, 1); grid.Children.Add(bottom);
 
-        var card = new Border { Style = (Style)FindResource("CardStyle"), Padding = new Thickness(22), Margin = new Thickness(6, 0, 6, 0), Child = grid };
+        var card = new Border { Style = (Style)FindResource("CardStyle"), Padding = new Thickness(20), Margin = new Thickness(6, 0, 6, 12), Child = grid };
         // thin accent line along the top of each card
         var wrap = new Grid();
         wrap.Children.Add(card);

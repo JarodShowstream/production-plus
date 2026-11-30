@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <AssemblyName>CaptionsPlus</AssemblyName>
+    <RootNamespace>CaptionsPlus</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\captionsplus.ico</ApplicationIcon>
+    <Version>1.0.0</Version>
+    <Product>Captions+</Product>
+    <Company>Showstream</Company>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- CPU-only whisper.cpp: the GPU belongs to vMix -->
+    <PackageReference Include="Whisper.net" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- the speech model is shared with Prompt+ (one copy in the install folder) -->
+    <None Include="..\PromptPlus\Models\ggml-base.en.bin" Link="Models\ggml-base.en.bin" Condition="Exists('..\PromptPlus\Models\ggml-base.en.bin')" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Resource Include="Assets\captionsplus_256.png" />
+    <Resource Include="Assets\captionsplus_1024.png" />
+    <Resource Include="Assets\showstream-white.png" />
+    <Resource Include="Assets\captionsplus.ico" />
+  </ItemGroup>
+
+</Project>
