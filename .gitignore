@@ -19,3 +19,4 @@ tools/phil/out/
 
 # Interpret+ local translation pack (built/downloaded, never committed)
 InterpretPlus/pack-build/
+InterpretPlus/helper/*.zip

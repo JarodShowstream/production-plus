@@ -1,0 +1,32 @@
+# Interpret+ sign-in helper (AWS Lambda)
+
+Holds the Zoom Client Secret (and later the Azure Speech key) so Interpret+ never stores them.
+Interpret+ signs in with Zoom, and the helper only answers Zoom accounts listed in `ALLOWED_EMAILS`.
+
+## Deploy (AWS console, ~5 minutes)
+
+1. AWS console → **Lambda** → **Create function** → *Author from scratch*
+   - Name: `interpretplus-helper`
+   - Runtime: **Node.js 22.x**, Architecture: x86_64 or arm64
+   - Create function
+2. **Code** tab → *Upload from* → **.zip file** → `interpretplus-helper.zip` → Save
+   (or paste `index.mjs` into the editor and click **Deploy**)
+3. **Configuration → General configuration → Edit** → Timeout **15 sec** → Save
+4. **Configuration → Environment variables → Edit** → add:
+   | Key | Value |
+   |---|---|
+   | `ZOOM_CLIENT_ID` | from the Zoom Marketplace app |
+   | `ZOOM_CLIENT_SECRET` | from the Zoom Marketplace app |
+   | `ALLOWED_EMAILS` | e.g. `you@company.com,operator@company.com` |
+   | `AZURE_SPEECH_KEY` | later, for Cloud mode |
+   | `AZURE_SPEECH_REGION` | later, e.g. `canadacentral` |
+5. **Configuration → Function URL → Create function URL** → Auth type **NONE** → Save
+   (the function checks Zoom sign-in itself)
+6. Open `<function URL>/health` in a browser: it should show `"zoom":true`.
+7. Put the function URL into Interpret+ (Settings → Sign-in helper).
+
+Cost: well within the Lambda free tier (1M requests/month); a show uses a handful of requests.
+
+## Zoom app settings
+- Redirect URL for OAuth / allow list: `http://localhost:9094/zoom/callback`
+- Scopes: `user:read:user`, `user:read:token` (for the On Behalf Of token)
