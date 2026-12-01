@@ -33,7 +33,7 @@ public sealed class Settings
     // text
     public bool SoundTags { get; set; } = true;
     public bool Censor { get; set; } = true;
-    public string CensorWords { get; set; } = TextRules.DefaultCensor;
+    public string CensorWords { get; set; } = "";       // extra words; the built-in list is always used and never shown
     public string Glossary { get; set; } = "Showstream = Showstream\nNDI = NDI\nvMix = vMix";
 
     // layout
@@ -78,7 +78,13 @@ public sealed class Settings
 
     static string FilePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CaptionsPlus", "settings.json");
     static readonly JsonSerializerOptions Opts = new() { WriteIndented = true };
-    public static Settings Load() { try { return File.Exists(FilePath) ? JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new() : new(); } catch { return new(); } }
+    public static Settings Load()
+    {
+        Settings s;
+        try { s = File.Exists(FilePath) ? JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new() : new(); } catch { s = new(); }
+        if (s.CensorWords.Trim() == TextRules.DefaultCensor) s.CensorWords = "";     // older versions stored the built-in list here
+        return s;
+    }
     public void Save() { try { Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!); File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Opts)); } catch { } }
     public Settings Clone() => JsonSerializer.Deserialize<Settings>(JsonSerializer.Serialize(this))!;
 }

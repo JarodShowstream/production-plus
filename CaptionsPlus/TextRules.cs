@@ -35,7 +35,7 @@ public sealed class TextRules
             LongestEntry = Math.Max(LongestEntry, Math.Max(keys.Length, string.Concat(keys).Length <= 6 ? string.Concat(keys).Length : 1));
         }
         _gloss.Sort((a, b) => b.keys.Length.CompareTo(a.keys.Length));
-        foreach (var w in s.CensorWords.Split(new[] { ',', '\n', ';' }, StringSplitOptions.RemoveEmptyEntries))
+        foreach (var w in (DefaultCensor + "," + s.CensorWords).Split(new[] { ',', '\n', ';' }, StringSplitOptions.RemoveEmptyEntries))
         {
             var t = w.Trim().ToLowerInvariant(); if (t.Length == 0) continue;
             _bad.Add(t.EndsWith('*') ? (Key(t[..^1]), true) : (Key(t), false));
