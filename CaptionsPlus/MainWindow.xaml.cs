@@ -26,6 +26,13 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        // fit smaller (laptop) screens
+        var wa = SystemParameters.WorkArea;
+        Width = Math.Min(Width, wa.Width - 20); Height = Math.Min(Height, wa.Height - 20);
+        var args = Environment.GetCommandLineArgs();
+        int si = Array.IndexOf(args, "--size");     // testing: --size 1280x720
+        if (si >= 0 && si + 1 < args.Length && args[si + 1].Split('x') is [var sw, var sh] && double.TryParse(sw, out var w) && double.TryParse(sh, out var h))
+        { MinWidth = Math.Min(MinWidth, w); MinHeight = Math.Min(MinHeight, h); Width = w; Height = h; }
         _output = new Output(_s, Session.SourcesFor(_s));
         _output.Preview += bmp => Dispatcher.BeginInvoke(() => PreviewImg.Source = bmp);
 

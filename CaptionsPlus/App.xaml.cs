@@ -40,7 +40,7 @@ public partial class App : Application
         }
 
         _mutex = new Mutex(true, @"Local\CaptionsPlus.SingleInstance", out bool first);
-        if (!first)
+        if (!first && !e.Args.Contains("--test-instance"))   // --test-instance: a second copy for checks, leaves the running one alone
         {
             var h = FindWindow(null, "Captions+");
             if (h != IntPtr.Zero) { ShowWindow(h, 9); SetForegroundWindow(h); }

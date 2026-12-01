@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:th="clr-namespace:Showstream.Theming"
         xmlns:c="clr-namespace:CaptionsPlus.Controls"
-        Title="Captions+" Width="1440" Height="940" MinWidth="1180" MinHeight="720"
+        Title="Captions+" Width="1400" Height="860" MinWidth="1100" MinHeight="600"
         Style="{StaticResource DarkWindow}" WindowStartupLocation="CenterScreen" Icon="Assets/captionsplus.ico">
     <Window.Resources>
         <Style x:Key="Huge" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="FontSize" Value="20"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="Padding" Value="0,16"/><Setter Property="Foreground" Value="White"/></Style>
@@ -110,7 +110,7 @@
 
         <!-- right: preview and style -->
         <Grid Grid.Row="1" Grid.Column="2">
-            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="5*" MinHeight="150"/><RowDefinition Height="6*" MinHeight="230"/></Grid.RowDefinitions>
             <DockPanel Margin="0,0,0,8">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <Button x:Name="SampleBtn" Content="Sample captions" Padding="12,6" Margin="0,0,6,0" Click="Sample_Click" ToolTip="Moving example captions, for styling while captions are stopped"/>
@@ -118,7 +118,7 @@
                 </StackPanel>
                 <TextBlock x:Name="OutputText" Text="NDI OUTPUT" Style="{StaticResource Section}" Margin="0" VerticalAlignment="Center"/>
             </DockPanel>
-            <Border Grid.Row="1" CornerRadius="10" ClipToBounds="True" BorderBrush="{StaticResource Line}" BorderThickness="1" Background="{StaticResource Checker}">
+            <Border Grid.Row="1" CornerRadius="10" ClipToBounds="True" BorderBrush="{StaticResource Line}" BorderThickness="1" Background="{StaticResource Checker}" HorizontalAlignment="Center" VerticalAlignment="Top">
                 <Viewbox Stretch="Uniform"><Grid Width="1920" Height="1080"><Image x:Name="PreviewImg" Stretch="Fill"/></Grid></Viewbox>
             </Border>
 
