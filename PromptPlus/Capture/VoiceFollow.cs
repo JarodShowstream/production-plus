@@ -122,7 +122,7 @@ public sealed class VoiceFollow : IDisposable
         : _speechError != "" ? _speechError
         : !HasAudio ? $"Waiting for audio from {Label(_sourceId)}"
         : _wordMode && _speech != null
-            ? (_speech.LastError != "" ? _speech.LastError : string.IsNullOrEmpty(_speech.LastHeard) ? $"{Label(_sourceId)} · Whisper listening…"
+            ? (_speech.LastError != "" ? _speech.LastError : string.IsNullOrEmpty(_speech.LastHeard) ? $"{Label(_sourceId)} · Whisper on {(SpeechFollower.Device == "" ? "…" : SpeechFollower.Device)} · listening…"
                : $"Heard \"{_speech.LastHeard}\" · {_speech.LastScore:P0} match · word {_speech.Position}/{_speech.WordCount}")
             : $"{Label(_sourceId)} · {(Speaking ? "speaking" : "silent")} · ~{Wpm:0} wpm";
 

@@ -76,6 +76,8 @@ public sealed class Captioner : IDisposable
         Whisper.net.Logger.LogProvider.AddLogger((lvl, msg) => { if (lvl == Whisper.net.Logger.WhisperLogLevel.Error) Log.Write("whisper.cpp", msg?.Trim() ?? ""); });
         if (!File.Exists(modelPath)) throw new FileNotFoundException("The speech model is missing: " + modelPath);
         Status?.Invoke("Loading the speech model…");
+        // CPU only, even though the suite folder ships the GPU (Vulkan) build for PPT+/Prompt+: on the show PC the GPU belongs to vMix
+        Whisper.net.LibraryLoader.RuntimeOptions.RuntimeLibraryOrder = [Whisper.net.LibraryLoader.RuntimeLibrary.Cpu];
         _factory = WhisperFactory.FromPath(modelPath);
         _proc = _factory.CreateBuilder().WithLanguage("en").WithThreads(Math.Clamp(_s.Threads, 1, 16))
             .WithNoContext().WithSingleSegment().WithAudioContextSize(768).WithTemperature(0).WithTemperatureInc(0).Build();

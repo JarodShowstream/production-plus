@@ -193,7 +193,26 @@ public sealed class SpeechFollower : IDisposable
     public static string ModelPath => Path.Combine(AppContext.BaseDirectory, "Models", "ggml-base.en.bin");
     public static bool Available => File.Exists(ModelPath);
     /// <summary>whisper.cpp's native loader can't handle paths over Windows' 260-char limit (and crashes on retry).</summary>
-    public static bool PathTooLong => Path.Combine(AppContext.BaseDirectory, "runtimes", "win-x64", "ggml-base-whisper.dll").Length >= 250;
+    public static bool PathTooLong => Path.Combine(AppContext.BaseDirectory, "runtimes", "vulkan", "win-x64", "ggml-vulkan-whisper.dll").Length >= 250;
+
+    /// <summary>What Whisper runs on: "GPU · NVIDIA GeForce RTX 3060", or "CPU" (no Vulkan driver / no graphics chip).</summary>
+    public static string Device { get; private set; } = "";
+    private static string _gpuName = ""; private static bool _gpuInUse;
+    private static readonly Regex GpuLine = new(@"ggml_vulkan:\s*\d+\s*=\s*([^(|]+)", RegexOptions.Compiled);
+
+    static SpeechFollower()
+    {
+        // GPU first (Vulkan works on any NVIDIA/AMD/Intel driver, nothing extra to install); CPU if that can't load.
+        // On laptops with two graphics chips, whisper.cpp picks the dedicated (NVIDIA) one.
+        Whisper.net.LibraryLoader.RuntimeOptions.RuntimeLibraryOrder = [Whisper.net.LibraryLoader.RuntimeLibrary.Vulkan, Whisper.net.LibraryLoader.RuntimeLibrary.Cpu];
+    }
+
+    private static void Watch(string msg)
+    {
+        var m = GpuLine.Match(msg);
+        if (m.Success && _gpuName == "") _gpuName = m.Groups[1].Value.Trim();
+        if (msg.Contains("using Vulkan", StringComparison.OrdinalIgnoreCase)) _gpuInUse = true;
+    }
 
     private const int Rate = 16000, MaxWindow = Rate * 5, MinWindow = Rate * 3 / 2, Ring = Rate * 8;
     private readonly float[] _ring = new float[Ring];
@@ -214,6 +233,7 @@ public sealed class SpeechFollower : IDisposable
     public event Action<string, double>? Heard;
     public string LastError { get; private set; } = "";
     public double LastLatency { get; private set; }
+    private double _avgLatency;
     public int Windows; public double LatencySum, LatencyMax;   // diagnostics
 
     public double Threshold { get => _aligner.Threshold; set => _aligner.Threshold = value; }
@@ -226,7 +246,7 @@ public sealed class SpeechFollower : IDisposable
     {
         if (!Available) throw new FileNotFoundException("Whisper model missing", ModelPath);
         if (PathTooLong) throw new InvalidOperationException("Prompt+ is installed in a folder path that is too long for Whisper; reinstall to the default location");
-        _worker = new Thread(Work, 16 * 1024 * 1024) { IsBackground = true, Name = "Whisper", Priority = ThreadPriority.AboveNormal };
+        _worker = new Thread(Work, 16 * 1024 * 1024) { IsBackground = true, Name = "Whisper", Priority = ThreadPriority.Normal };
         _worker.Start();
     }
 
@@ -278,13 +298,17 @@ public sealed class SpeechFollower : IDisposable
         WhisperFactory? factory = null;
         // whisper.cpp logs to stderr by default; a windowed app has none and the C runtime aborts
         // the process on the first write (0xC0000409). Route its log through our own logger instead.
-        _logReg ??= Whisper.net.Logger.LogProvider.AddLogger((lvl, msg) => { if (lvl == Whisper.net.Logger.WhisperLogLevel.Error) Log.Write("whisper.cpp", msg?.Trim() ?? ""); else Trace(msg?.Trim() ?? ""); });
+        _logReg ??= Whisper.net.Logger.LogProvider.AddLogger((lvl, msg) => { Watch(msg ?? ""); if (lvl == Whisper.net.Logger.WhisperLogLevel.Error) Log.Write("whisper.cpp", msg?.Trim() ?? ""); else Trace(msg?.Trim() ?? ""); });
         CrtStdio.EnsureValid();
         Trace("loading model " + ModelPath);
         try { factory = WhisperFactory.FromPath(ModelPath); Trace("model loaded: " + WhisperFactory.GetRuntimeInfo()); }
         catch (Exception ex) { LastError = "Whisper failed to load: " + ex.Message; Log.Write("Whisper", ex); return; }
+        bool gpu = Whisper.net.LibraryLoader.RuntimeOptions.LoadedLibrary == Whisper.net.LibraryLoader.RuntimeLibrary.Vulkan && (_gpuInUse || _gpuName != "");
+        Device = gpu ? "GPU" + (_gpuName != "" ? " · " + _gpuName : "") : "CPU";
+        Log.Write("Whisper", $"running on {Device} (runtime {Whisper.net.LibraryLoader.RuntimeOptions.LoadedLibrary})");
         var lastSpeech = DateTime.MinValue;
-        int threads = Math.Clamp(Environment.ProcessorCount / 2, 2, 8);
+        // at most 4 cores: on the CPU it must leave room for PowerPoint, NDI and the rest of the show
+        int threads = Math.Clamp(Environment.ProcessorCount / 2, 2, 4);
         WhisperProcessor? proc = null; int procPromptPos = int.MinValue;
         // warm up once so the first real window isn't slow
         try
@@ -301,7 +325,10 @@ public sealed class SpeechFollower : IDisposable
                 if (SpeakingProbe?.Invoke() ?? true) lastSpeech = DateTime.UtcNow;
                 long written; lock (_audioGate) written = _written;
                 bool recentSpeech = (DateTime.UtcNow - lastSpeech).TotalSeconds < 1.0;
-                if (!recentSpeech || written - _lastProcessedAt < Rate * 0.7 || written < MinWindow) continue;
+                // every 0.7 s of new audio, or longer when a pass is slow (rest at least a third of the time, never back to back)
+                // (averaged, and capped at 2 s so one odd slow pass doesn't stall following)
+                double gap = Math.Clamp(_avgLatency * 1.5, 0.7, 2.0);
+                if (!recentSpeech || written - _lastProcessedAt < Rate * gap || written < MinWindow) continue;
                 _lastProcessedAt = written;
 
                 var audio = Window(MaxWindow);
@@ -335,7 +362,7 @@ public sealed class SpeechFollower : IDisposable
                 }
                 catch (Exception ex) { LastError = ex.Message; Log.Write("WhisperRun", ex); continue; }
                 Trace($"done in {sw.Elapsed.TotalSeconds:0.00}s: {text}");
-                LastLatency = sw.Elapsed.TotalSeconds; Windows++; LatencySum += LastLatency; LatencyMax = Math.Max(LatencyMax, LastLatency);
+                LastLatency = sw.Elapsed.TotalSeconds; _avgLatency = _avgLatency * 0.7 + LastLatency * 0.3; Windows++; LatencySum += LastLatency; LatencyMax = Math.Max(LatencyMax, LastLatency);
 
                 var clean = NonSpeech.Replace(text.ToString(), " ");
                 var words = WordRx.Matches(clean).Select(m => m.Value).ToList();
