@@ -63,7 +63,7 @@ public static class ThemeManager
     /// <summary>Call first thing in App.OnStartup, before any window is created.</summary>
     public static void Init(Application app)
     {
-        EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((s, _) => TitleBar((Window)s)));
+        EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((s, _) => { TitleBar((Window)s); KeepOnScreen((Window)s); }));
         Mode = ReadMode();
         Apply(Wanted());
         SystemEvents.UserPreferenceChanged += (_, e) =>
@@ -117,6 +117,33 @@ public static class ThemeManager
         Live.Set(light);
         foreach (Window w in Application.Current.Windows) TitleBar(w);
         Changed?.Invoke();
+    }
+
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, int flags);
+    [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, [In, Out] int[] info);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, [In, Out] int[] rect);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int ht, int flags);
+
+    /// <summary>A window taller or wider than its screen is shrunk to fit, so the title bar is never above the top edge.</summary>
+    static void KeepOnScreen(Window w)
+    {
+        if (w.WindowStyle == WindowStyle.None || w.WindowState == WindowState.Maximized) return;   // full-screen outputs
+        if (w.WindowState == WindowState.Minimized)
+        {
+            void Later(object? s, EventArgs e) { w.StateChanged -= Later; KeepOnScreen(w); }
+            w.StateChanged += Later;
+            return;
+        }
+        var h = new WindowInteropHelper(w).Handle;
+        int[] m = new int[10], r = new int[4]; m[0] = 40;      // MONITORINFO: size, screen, work area, flags
+        if (h == IntPtr.Zero || !GetMonitorInfo(MonitorFromWindow(h, 2), m) || !GetWindowRect(h, r)) return;
+        double dpi = System.Windows.Media.VisualTreeHelper.GetDpi(w).DpiScaleX;
+        int sw = m[7] - m[5], sh = m[8] - m[6];
+        if (Environment.GetEnvironmentVariable("SHOWSTREAM_SCREEN")?.Split('x') is [var tw, var th]) { sw = (int)(int.Parse(tw) * dpi); sh = (int)(int.Parse(th) * dpi); }   // checks: pretend the screen is this small
+        w.MinWidth = Math.Min(w.MinWidth, sw / dpi); w.MinHeight = Math.Min(w.MinHeight, sh / dpi);
+        int cw = Math.Min(r[2] - r[0], sw), ch = Math.Min(r[3] - r[1], sh);
+        int x = Math.Clamp(r[0], m[5], m[5] + sw - cw), y = Math.Clamp(r[1], m[6], m[6] + sh - ch);
+        if (x != r[0] || y != r[1] || cw != r[2] - r[0] || ch != r[3] - r[1]) SetWindowPos(h, IntPtr.Zero, x, y, cw, ch, 0x14);   // no z-order change, no activate
     }
 
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);

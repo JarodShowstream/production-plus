@@ -15,6 +15,7 @@
         <DockPanel Grid.Row="0" Margin="28,16,28,16">
             <Image DockPanel.Dock="Left" Source="Assets/prodplus_256.png" Width="58" Height="58" Margin="0,0,16,0" RenderOptions.BitmapScalingMode="HighQuality"/>
             <TextBlock DockPanel.Dock="Left" Text="Production+" Style="{StaticResource H1}" FontSize="40" Margin="0,6,0,0"/>
+            <Border x:Name="SuiteHelp" DockPanel.Dock="Left" Margin="18,6,0,0" VerticalAlignment="Center"/>
             <TextBlock DockPanel.Dock="Left" Text="Each socket is an NDI feed. Filled means something is receiving it." Foreground="{StaticResource Dim}" FontSize="14" MaxWidth="250" TextWrapping="Wrap" Margin="28,0,0,0"/>
             <Button DockPanel.Dock="Right" Margin="18,0,0,0" Padding="8,6,18,6" VerticalAlignment="Center" Background="#FFC814" Foreground="#0E0E11" Click="Sentry_Click" ToolTip="See and launch Production+ on every PC">
                 <StackPanel Orientation="Horizontal">

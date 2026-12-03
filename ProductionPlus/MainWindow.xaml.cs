@@ -43,6 +43,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         foreach (var a in Suite.Apps) _rows.Add(BuildRow(a));
         SentryHelp.Child = HowItWorks("sentry", "Sentry+");
+        SuiteHelp.Child = HowItWorks("suite", "Production+");
         VersionText.Text = "Version " + Updater.Current.ToString(3);
         Loaded += async (_, _) => await CheckForUpdate(quiet: true);
         _timer.Tick += async (_, _) => { if (WindowState != WindowState.Minimized) await ReadAgent(); };
@@ -84,12 +85,12 @@ public partial class MainWindow : Window
         return row;
     }
 
-    /// <summary>Link that plays the app's PHIL video (Videos\<id>.mp4, part of the install) in the PC's own video player.</summary>
+    /// <summary>Link that plays the app's PHIL video (Videos\<id>.mp4, part of the install) in a pop-out window.</summary>
     private TextBlock HowItWorks(string id, string name)
     {
         var link = new Hyperlink(new Run("How it works")) { ToolTip = $"Play the {name} video (under a minute, with sound)" };
         link.SetResourceReference(TextElement.ForegroundProperty, "Text");
-        link.Click += (_, _) => Try(() => Process.Start(new ProcessStartInfo(System.IO.Path.Combine(AppContext.BaseDirectory, "Videos", id + ".mp4")) { UseShellExecute = true }));
+        link.Click += (_, _) => Try(() => VideoWindow.Play(this, System.IO.Path.Combine(AppContext.BaseDirectory, "Videos", id + ".mp4"), name));
         return new TextBlock { FontSize = 13.5, Margin = new Thickness(0, 4, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Inlines = { link } };
     }
 

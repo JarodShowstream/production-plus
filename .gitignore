@@ -21,3 +21,5 @@ tools/phil/out/
 InterpretPlus/pack-build/
 InterpretPlus/helper/*.zip
 InterpretPlus/helper/wordpress/*.zip
+
+__pycache__/
