@@ -12,6 +12,7 @@ namespace TimerPlus.Remote;
 /// <summary>
 /// Control surface for Companion (Production+ module), the web remote and anything that can send HTTP.
 ///   WebSocket  ws://host:9093/ws   send {"t":"timer","cmd":"start"} …   receive {"t":"timer", …} on every visible change
+///   Added timers: {"t":"custom","id":"t1","cmd":"start"}; id can also be the timer's name. /api/custom/start?id=Break
 ///   HTTP       GET /api/timer/start · /api/timer/set?time=5:00 · /api/timer/adjust?seconds=-60 · /api/state
 /// </summary>
 public sealed class RemoteServer : IAsyncDisposable
@@ -28,6 +29,17 @@ public sealed class RemoteServer : IAsyncDisposable
 
     public int ClientCount => _clients.Count;
     public int Port => _port;
+    public Func<IEnumerable<(string name, int receivers)>>? Feeds;
+
+    /// <summary>The state plus receiver counts (only over HTTP, so they don't wake WebSocket clients).</summary>
+    private string StateWithFeeds()
+    {
+        var n = System.Text.Json.Nodes.JsonNode.Parse(_state)!.AsObject();
+        var f = Feeds?.Invoke().ToList() ?? new();
+        n["receivers"] = f.Sum(x => x.receivers);
+        n["feeds"] = JsonSerializer.SerializeToNode(f.Select(x => new { x.name, x.receivers, health = Showstream.Ndi.FeedMeter.Read(x.name) }), JsonSerializerOptions.Web);
+        return n.ToJsonString();
+    }
 
     private sealed class Client
     {
@@ -62,7 +74,7 @@ public sealed class RemoteServer : IAsyncDisposable
         _app = b.Build();
         _app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(10) });
         _app.MapGet("/", () => Results.Content(Html, "text/html; charset=utf-8"));
-        _app.MapGet("/api/state", () => Results.Content(_state, "application/json"));
+        _app.MapGet("/api/state", () => Results.Content(StateWithFeeds(), "application/json"));
         _app.MapGet("/api/{target}/{cmd}", (string target, string cmd, HttpContext ctx) =>
         {
             var args = ctx.Request.Query.ToDictionary(q => q.Key, q => (object?)q.Value.ToString());
@@ -162,26 +174,30 @@ public sealed class RemoteServer : IAsyncDisposable
                         default: ok = false; break;
                     }
                     break;
-                case "countup":
-                    switch (cmd)
+                // "countup" and "totime" are how Companion has always named the two timers Timer+ starts with
+                case "countup": case "totime": case "custom":
+                {
+                    var id = _engine.IdOf(target, S("id"));
+                    ok = id != null && cmd switch
                     {
-                        case "start": _engine.CountStart(); break;
-                        case "pause": _engine.CountPause(); break;
-                        case "toggle": _engine.CountToggle(); break;
-                        case "reset": _engine.CountReset(); break;
-                        case "stop": _engine.CountStop(); break;
-                        default: ok = false; break;
-                    }
+                        "start" => _engine.Start(id),
+                        "pause" => _engine.Pause(id),
+                        "toggle" => _engine.Toggle(id),
+                        "reset" => _engine.Reset(id),
+                        "stop" => _engine.Stop(id),
+                        "target" => _engine.SetTarget(id, S("time")),
+                        "set" => Seconds() is >= 0 and var s && _engine.Set(id, s),
+                        "adjust" => Seconds() is var s && !double.IsNaN(s) && _engine.Adjust(id, s),
+                        _ => false
+                    };
                     break;
-                case "totime":
-                    ok = cmd == "target" && _engine.SetTarget(S("time"));
-                    break;
+                }
                 case "clock":
                 {
                     string kind = S("kind");
                     string on = S("on").ToLowerInvariant();
                     bool? want = on is "true" or "1" or "on" ? true : on is "false" or "0" or "off" ? false : null;
-                    ok = ClockKind.All.Contains(kind) && _setClockEnabled(kind, want);
+                    ok = _setClockEnabled(kind, want);
                     break;
                 }
                 case "state": break;

@@ -21,7 +21,9 @@ public sealed class Settings
     public List<RecentMeeting> RecentMeetings { get; set; } = new();
     public string LastPreset { get; set; } = "";               // "" = %LOCALAPPDATA%\InterpretPlus\pack, else the dev pack
 
-    static string FilePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "InterpretPlus", "settings.json");
+    public static string? OverrideDir;
+    public static string Dir => OverrideDir ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "InterpretPlus");
+    static string FilePath => Path.Combine(Dir, "settings.json");
     static readonly JsonSerializerOptions Opts = new() { WriteIndented = true };
     public static Settings Load() { try { return File.Exists(FilePath) ? JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new() : new(); } catch { return new(); } }
     public void Save() { try { Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!); File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Opts)); } catch { } }

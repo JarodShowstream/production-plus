@@ -13,12 +13,17 @@ public partial class App : Application
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string? cls, string title);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+    struct PowerThrottling { public uint Version, ControlMask, StateMask; }
+    [DllImport("kernel32.dll")] static extern bool SetProcessInformation(IntPtr process, int infoClass, ref PowerThrottling info, int size);
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        Showstream.Theming.SettingsFile.WaitForOld(e.Args);
         Showstream.Theming.ThemeManager.Init(this);
-        // runs beside vMix: let vMix win any fight for the CPU
-        try { Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.BelowNormal; } catch { }
+        // normal priority: below it, a busy PC starves the speech engine completely. The CPU cores setting is what keeps it light.
+        // And no Windows power throttling while the window is minimised or covered.
+        var off = new PowerThrottling { Version = 1, ControlMask = 1 };
+        SetProcessInformation(Process.GetCurrentProcess().Handle, 4, ref off, Marshal.SizeOf<PowerThrottling>());
 
         // hidden test: CaptionsPlus.exe --test recording.wav outdir [adv] [confirm 1-4] [rollup|popon]
         //   plays the recording in real time through the whole chain and writes captions.txt, report.txt and frames
@@ -39,6 +44,8 @@ public partial class App : Application
             File.WriteAllText(e.Args[2] + ".txt", result); Shutdown(); return;
         }
 
+        int sd = Array.IndexOf(e.Args, "--settings-dir");   // checks: separate settings, as in PPT+
+        if (sd >= 0 && sd + 1 < e.Args.Length) { Settings.OverrideDir = e.Args[sd + 1]; Showstream.Theming.SettingsFile.Override = System.IO.Path.Combine(e.Args[sd + 1], "settings.json"); }
         _mutex = new Mutex(true, @"Local\CaptionsPlus.SingleInstance", out bool first);
         if (!first && !e.Args.Contains("--test-instance"))   // --test-instance: a second copy for checks, leaves the running one alone
         {
@@ -77,9 +84,18 @@ public partial class App : Application
     static void RunTest(string wav, string outDir, string[] opts)
     {
         Directory.CreateDirectory(outDir);
+        var rules = new TextRules(new Settings());
+        string Out(string heard) { var (w, used) = rules.Apply(rules.Tokens(heard), 0, false); return used + ":" + string.Join(' ', w.Select(x => x.Text)); }
+        if (Out("we use V Mix") != "4:we use vMix" || Out("we use V") != "2:we use" || Out("hello there everyone") != "3:hello there everyone")
+            throw new Exception("glossary check failed: " + Out("we use V Mix") + " | " + Out("we use V") + " | " + Out("hello there everyone"));
+        string Join(List<Word> w) => string.Join(' ', w.Select(x => x.Text));
+        if (Join(Captioner.DropLoop(rules.Tokens("They reach many people every week. First is funding. They reach many people every week."))) != "They reach many people every week. First is funding."
+            || Join(Captioner.DropOverlap(rules.Tokens("a borrowed projector. Today they"), rules.Tokens("Today they reach thousands"))) != "reach thousands")
+            throw new Exception("repeat check failed");
         var s = new Settings { Advanced = opts.Contains("adv") };
         foreach (var o in opts) if (int.TryParse(o, out var c) && c is >= 1 and <= 4) s.Confirm = c;
-        if (opts.Contains("popon")) s.Mode = "popon";
+        if (opts.Contains("popon")) { s.Mode = "popon"; s.Lines = 1; s.MaxChars = 70; }
+        s.Gpu = opts.Contains("gpu");
         var src = Session.SourcesFor(s);
         var board = new CaptionBoard(s, src);
         var r = new CaptionRenderer(s, src);
@@ -88,6 +104,7 @@ public partial class App : Application
         var cap = new Captioner(s, src);
         cap.Status += st => log.AppendLine($"{clock.Elapsed.TotalSeconds,7:0.00}  status: {st}");
         var snaps = new Queue<double>();
+        board.BlockShown += b => { lock (log) log.AppendLine($"{clock.Elapsed.TotalSeconds,7:0.00}  SHOWN: {b}"); };
         cap.Words += (i, w) =>
         {
             lock (log) log.AppendLine($"{clock.Elapsed.TotalSeconds,7:0.00}  {(src[i].Label.Length > 0 ? src[i].Label : "ch" + (src[i].Channel + 1))}: {string.Join(' ', w.Select(x => x.Text))}   (released {cap.LastLatency:0.00}s after the audio it came from)");
@@ -99,16 +116,19 @@ public partial class App : Application
         double loadSec = load.Elapsed.TotalSeconds;
         var proc = Process.GetCurrentProcess(); var cpu0 = proc.TotalProcessorTime; var wall0 = Stopwatch.StartNew();
         var input = MultiInput.FromFile(wav);
+        log.AppendLine($"{clock.Elapsed.TotalSeconds,7:0.00}  AUDIO");
         bool ended = false; input.Ended += () => ended = true;
         input.Frame += cap.Feed;
+        bool moving = true; int seen = -1;
         double renderMs = 0; int renders = 0, shots = 0; double endAt = double.MaxValue, last = clock.Elapsed.TotalSeconds;
         while (clock.Elapsed.TotalSeconds < endAt)
         {
             if (ended && endAt == double.MaxValue) endAt = clock.Elapsed.TotalSeconds + 6;
             double now = clock.Elapsed.TotalSeconds;
             var sw = Stopwatch.StartNew();
-            r.Render(board, now - last, out _); last = now;
-            renderMs += sw.Elapsed.TotalMilliseconds; renders++;
+            // same rule as the live output: draw only when something changed
+            if (seen != board.Version || moving || board.TimerDue) { seen = board.Version; r.Render(board, now - last, out moving); renderMs += sw.Elapsed.TotalMilliseconds; renders++; }
+            last = now;
             bool snap = false; lock (snaps) if (snaps.Count > 0 && snaps.Peek() <= now) { snaps.Dequeue(); snap = true; }
             if (snap && shots < 8) Save(r, Path.Combine(outDir, $"frame{++shots}.png"));
             Thread.Sleep(33);
@@ -117,7 +137,7 @@ public partial class App : Application
         input.Dispose(); cap.Dispose();
         File.WriteAllText(Path.Combine(outDir, "captions.txt"), log.ToString());
         File.WriteAllText(Path.Combine(outDir, "report.txt"),
-            $"input: {input.Description}\nmodel load {loadSec:0.0}s, threads {s.Threads}, confirm {s.Confirm}, mode {s.Mode}\n" +
+            $"engine: {(cap.OnGpu ? "GPU" : "CPU")}, input: {input.Description}\nmodel load {loadSec:0.0}s, threads {s.Threads}, confirm {s.Confirm}, mode {s.Mode}\n" +
             $"transcriptions: {cap.Decodes}, {cap.DecodeSec:0.0}s of work for {cap.AudioSec:0.0}s of audio read (real-time factor {cap.DecodeSec / Math.Max(0.1, cap.AudioSec):0.00})\n" +
             $"release delay: last {cap.LastLatency:0.00}s, worst {cap.MaxLatency:0.00}s (time from the end of the audio a reading used to its words appearing)\n" +
             $"process CPU: {cpu:0.0}% of the whole machine ({Environment.ProcessorCount} logical cores), whole test\n" +

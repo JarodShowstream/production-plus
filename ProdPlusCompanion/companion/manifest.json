@@ -3,7 +3,7 @@
 	"name": "showstream-productionplus",
 	"shortname": "prodplus",
 	"description": "Showstream Production+ suite: Timer+ timers and clocks, PPT+ slides and notes, Prompt+ prompter.",
-	"version": "1.0.0",
+	"version": "1.1.0",
 	"license": "MIT",
 	"repository": "https://showstream.ca",
 	"bugs": "https://showstream.ca",

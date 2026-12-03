@@ -27,4 +27,8 @@
     <None Include="Assets\phil_loop.zip" Condition="Exists('Assets\phil_loop.zip')" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Shared\SettingsMenu.cs" Link="SettingsMenu.cs" />
+  </ItemGroup>
+
 </Project>

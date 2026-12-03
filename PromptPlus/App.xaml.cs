@@ -13,6 +13,7 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        Showstream.Theming.SettingsFile.WaitForOld(e.Args);
         Showstream.Theming.ThemeManager.Init(this);
         DispatcherUnhandledException += (_, ex) => { Log.Write("UI", ex.Exception); ex.Handled = true; };
 
@@ -132,6 +133,8 @@ public partial class App : Application
             Shutdown();
             return;
         }
+        int sd = Array.IndexOf(e.Args, "--settings-dir");   // checks: separate settings, as in PPT+
+        if (sd >= 0 && sd + 1 < e.Args.Length) { Settings.OverrideDir = e.Args[sd + 1]; Showstream.Theming.SettingsFile.Override = System.IO.Path.Combine(e.Args[sd + 1], "settings.json"); }
         _mutex = new Mutex(true, @"Local\PromptPlus.SingleInstance", out bool first);
         if (!first)
         {

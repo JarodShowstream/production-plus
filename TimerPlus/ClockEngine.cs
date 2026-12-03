@@ -14,8 +14,8 @@ public sealed record ClockFace(string Kind, string Title, IReadOnlyList<FaceLine
     public string Key => Title + "|" + string.Join("|", Lines.Select(l => $"{l.Label}~{l.Value}~{l.Suffix}~{l.Color}"));
 }
 
-/// <summary>Running state of the main timer, as shown on Companion buttons and the web remote.</summary>
-public sealed record TimerStatus(string Text, bool Running, bool Over, string Level, int Seconds, double Duration, Color Color);
+/// <summary>Running state of the speaker timer, as shown on Companion buttons and the web remote.</summary>
+public sealed record TimerStatus(string Text, bool Running, bool Over, string Level, int Seconds, double Duration, Color Color, double Left);
 
 /// <summary>
 /// The clocks' timing. Everything runs off a monotonic clock (Stopwatch), so a PC clock change never
@@ -28,14 +28,15 @@ public sealed class ClockEngine
     private readonly object _gate = new();
     private Settings _s;
 
-    // main countdown
-    private bool _tRun;
-    private double _tAnchor, _tRemainAtAnchor, _tDuration;
-    // count up
-    private bool _cRun;
-    private double _cAnchor, _cElapsedAtAnchor;
-    // countdown to time
-    private TimeSpan _target = new(19, 30, 0);
+    /// <summary>One running timer. Up = a stopwatch (Set is the goal for its colours); otherwise it counts down from Set.</summary>
+    private sealed class Run
+    {
+        public bool Up, On;
+        public double Anchor, Value, Set;
+        public double At(double t) => On ? Value + (Up ? t - Anchor : Anchor - t) : Value;
+        public void Hold(double t) { Value = At(t); Anchor = t; }
+    }
+    private readonly Dictionary<string, Run> _runs = new();
 
     /// <summary>Raised (on the calling thread) after any control change.</summary>
     public event Action? Changed;
@@ -43,62 +44,94 @@ public sealed class ClockEngine
     public ClockEngine(Settings s)
     {
         _s = s;
-        _tDuration = _tRemainAtAnchor = Math.Max(0, s.TimerSeconds);
-        if (TryParseTimeOfDay(s.TargetTime, out var t)) _target = t;
+        double d = Math.Max(0, s.TimerSeconds);
+        _runs[ClockKind.Timer] = new Run { Set = d, Value = d };
+        Sync();
     }
 
     public void ApplySettings(Settings s)
     {
-        lock (_gate)
-        {
-            _s = s;
-            if (TryParseTimeOfDay(s.TargetTime, out var t)) _target = t;
-        }
+        lock (_gate) { _s = s; Sync(); }
         Changed?.Invoke();
     }
 
+    /// <summary>A Run for every added timer that counts; a timer switched between up and down starts afresh.</summary>
+    private void Sync()
+    {
+        var clocks = _s.Clocks;
+        foreach (var c in clocks.Where(c => c.Mode is TimerMode.Down or TimerMode.Up))
+        {
+            bool up = c.Mode == TimerMode.Up;
+            if (!_runs.TryGetValue(c.Kind, out var r) || r.Up != up) _runs[c.Kind] = new Run { Up = up, Set = c.Seconds, Value = up ? 0 : c.Seconds };
+        }
+        foreach (var id in _runs.Keys.Where(k => k != ClockKind.Timer && !clocks.Any(c => c.Kind == k && (c.Mode is TimerMode.Down or TimerMode.Up))).ToList()) _runs.Remove(id);
+    }
+
     // ===================================================================== control
-    private void Mutate(Action a) { lock (_gate) a(); Changed?.Invoke(); }
-
-    private double Remaining(double t) => _tRun ? _tRemainAtAnchor - (t - _tAnchor) : _tRemainAtAnchor;
-    private double Elapsed(double t) => _cRun ? _cElapsedAtAnchor + (t - _cAnchor) : _cElapsedAtAnchor;
-
-    /// <summary>Program a new duration. If the timer is running it carries on from the new value.</summary>
-    public void TimerSet(double seconds) => Mutate(() =>
+    /// <summary>Change one timer. False when there is no such timer, or it only follows the time of day.</summary>
+    private bool Mutate(string id, Action<Run, double> a)
     {
-        seconds = Math.Clamp(Math.Round(seconds), 0, 100 * 3600);
-        _tDuration = seconds; _tRemainAtAnchor = seconds; _tAnchor = Now;
-        _s.TimerSeconds = seconds;
-    });
-    public void TimerStart() => Mutate(() => { if (!_tRun) { _tRemainAtAnchor = Remaining(Now); _tAnchor = Now; _tRun = true; } });
-    public void TimerPause() => Mutate(() => { if (_tRun) { _tRemainAtAnchor = Remaining(Now); _tRun = false; } });
-    public void TimerToggle() { bool run; lock (_gate) run = _tRun; if (run) TimerPause(); else TimerStart(); }
-    /// <summary>Stop and go back to the programmed duration (vMix "Stop").</summary>
-    public void TimerStop() => Mutate(() => { _tRun = false; _tRemainAtAnchor = _tDuration; });
-    /// <summary>Back to the programmed duration; keeps running if it was.</summary>
-    public void TimerReset() => Mutate(() => { _tRemainAtAnchor = _tDuration; _tAnchor = Now; });
-    public void TimerAdjust(double seconds) => Mutate(() =>
-    {
-        double t = Now; _tRemainAtAnchor = Remaining(t) + seconds; _tAnchor = t;
-        if (!_tRun && _tRemainAtAnchor < 0) _tRemainAtAnchor = 0;
-    });
-
-    public void CountStart() => Mutate(() => { if (!_cRun) { _cAnchor = Now; _cRun = true; } });
-    public void CountPause() => Mutate(() => { if (_cRun) { _cElapsedAtAnchor = Elapsed(Now); _cRun = false; } });
-    public void CountToggle() { bool run; lock (_gate) run = _cRun; if (run) CountPause(); else CountStart(); }
-    public void CountReset() => Mutate(() => { _cElapsedAtAnchor = 0; _cAnchor = Now; });
-    public void CountStop() => Mutate(() => { _cRun = false; _cElapsedAtAnchor = 0; });
-
-    public bool SetTarget(string text)
-    {
-        if (!TryParseTimeOfDay(text, out var t)) return false;
-        Mutate(() => { _target = t; _s.TargetTime = t.ToString(@"hh\:mm\:ss"); });
+        lock (_gate)
+        {
+            if (!_runs.TryGetValue(id, out var r)) return false;
+            a(r, Now);
+        }
+        Changed?.Invoke();
         return true;
     }
 
-    public bool TimerRunning { get { lock (_gate) return _tRun; } }
-    public bool CountRunning { get { lock (_gate) return _cRun; } }
-    public double TimerDuration { get { lock (_gate) return _tDuration; } }
+    public bool Start(string id) => Mutate(id, (r, t) => { if (!r.On) { r.Anchor = t; r.On = true; } });
+    public bool Pause(string id) => Mutate(id, (r, t) => { r.Hold(t); r.On = false; });
+    public bool Toggle(string id) => Mutate(id, (r, t) => { r.Hold(t); r.On = !r.On; });
+    /// <summary>Stop and go back to the set time (vMix "Stop"); a stopwatch goes back to 0.</summary>
+    public bool Stop(string id) => Mutate(id, (r, t) => { r.On = false; r.Value = r.Up ? 0 : r.Set; });
+    /// <summary>Back to the set time (or 0); keeps running if it was.</summary>
+    public bool Reset(string id) => Mutate(id, (r, t) => { r.Value = r.Up ? 0 : r.Set; r.Anchor = t; });
+    /// <summary>Program a new time. A running countdown carries on from it; a stopwatch only changes its goal.</summary>
+    public bool Set(string id, double seconds) => Mutate(id, (r, t) =>
+    {
+        seconds = Math.Clamp(Math.Round(seconds), 0, 100 * 3600);
+        r.Set = seconds;
+        if (!r.Up) { r.Value = seconds; r.Anchor = t; }
+        if (id == ClockKind.Timer) _s.TimerSeconds = seconds; else if (_s.Find(id) is { } c) c.Seconds = seconds;
+    });
+    public bool Adjust(string id, double seconds) => Mutate(id, (r, t) =>
+    {
+        r.Hold(t); r.Value += seconds;
+        if ((r.Up || !r.On) && r.Value < 0) r.Value = 0;
+    });
+    /// <summary>Put a countdown at this many seconds left without changing its set time.</summary>
+    public bool SetRemaining(string id, double seconds) => Mutate(id, (r, t) => { if (!r.Up) { r.Value = Math.Max(0, seconds); r.Anchor = t; } });
+
+    public void TimerSet(double seconds) => Set(ClockKind.Timer, seconds);
+    public void TimerStart() => Start(ClockKind.Timer);
+    public void TimerPause() => Pause(ClockKind.Timer);
+    public void TimerToggle() => Toggle(ClockKind.Timer);
+    public void TimerStop() => Stop(ClockKind.Timer);
+    public void TimerReset() => Reset(ClockKind.Timer);
+    public void TimerAdjust(double seconds) => Adjust(ClockKind.Timer, seconds);
+
+    public bool SetTarget(string id, string text)
+    {
+        if (!TryParseTimeOfDay(text, out var t)) return false;
+        lock (_gate)
+        {
+            if (_s.Find(id) is not { Mode: TimerMode.ToTime } c) return false;
+            c.Target = t.ToString(@"hh\:mm\:ss");
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
+    /// <summary>The id a remote command means: "countup" / "totime" pick the first of that mode, "custom" takes an id or a name.</summary>
+    public string? IdOf(string target, string idOrName) => target switch
+    {
+        "countup" => _s.First(TimerMode.Up),
+        "totime" => _s.First(TimerMode.ToTime),
+        _ => _s.Clocks.FirstOrDefault(c => c.Custom && c.Kind == idOrName) ?? _s.Clocks.FirstOrDefault(c => c.Custom && c.Name.Equals(idOrName, StringComparison.OrdinalIgnoreCase)),
+    } is { } c ? c.Kind : null;
+
+    public bool Running(string id) { lock (_gate) return _runs.TryGetValue(id, out var r) && r.On; }
 
     // ===================================================================== timing
     /// <summary>
@@ -112,17 +145,12 @@ public sealed class ClockEngine
             var wall = DateTime.Now;
             double frac = wall.TimeOfDay.TotalSeconds % 0.5;
             double next = t + (0.5 - frac);
-            if (_tRun)
+            foreach (var r in _runs.Values)
             {
-                double r = Remaining(t);
-                double rb = Math.Ceiling(r * 2 - 1e-9) / 2 - 0.5;          // next lower half-second of remaining
-                next = Math.Min(next, t + (r - rb));
-            }
-            if (_cRun)
-            {
-                double e = Elapsed(t);
-                double eb = Math.Floor(e * 2 + 1e-9) / 2 + 0.5;
-                next = Math.Min(next, t + (eb - e));
+                if (!r.On) continue;
+                double v = r.At(t);
+                // next half second this one passes, going up or down
+                next = Math.Min(next, r.Up ? t + (Math.Floor(v * 2 + 1e-9) / 2 + 0.5 - v) : t + (v - (Math.Ceiling(v * 2 - 1e-9) / 2 - 0.5)));
             }
             return next;
         }
@@ -133,9 +161,10 @@ public sealed class ClockEngine
     {
         lock (_gate)
         {
-            double r = Remaining(t);
-            var (text, over, level, secs) = Countdown(r);
-            return new TimerStatus(text, _tRun, over, level, secs, _tDuration, LevelColor(level, r));
+            var run = _runs[ClockKind.Timer];
+            double r = run.At(t);
+            var (text, over, level, secs) = Countdown(r, _s.WarnAtMin, _s.DangerAtMin);
+            return new TimerStatus(text, run.On, over, level, secs, run.Set, LevelColor(level, r), r);
         }
     }
 
@@ -143,54 +172,64 @@ public sealed class ClockEngine
     {
         lock (_gate)
         {
-            string title = _s.Clock(kind).Title?.Trim() ?? "";
+            var cfg = _s.Find(kind);
+            if (cfg == null) return new ClockFace(kind, "", new[] { new FaceLine("", "", "", Colors.White) });   // just removed
+            string title = cfg.Title?.Trim() ?? "";
             var wall = DateTime.Now.AddSeconds(t - Now);
             Color normal = Parse(_s.ColorNormal, Colors.White);
-            switch (kind)
+            if (cfg.Custom) return new ClockFace(kind, title, new[] { Line(cfg, t, wall) });
+            if (kind == ClockKind.Timer)
             {
-                case ClockKind.Timer:
-                {
-                    double r = Remaining(t);
-                    var (text, _, level, _) = Countdown(r);
-                    return new ClockFace(kind, title, new[] { new FaceLine("", text, "", LevelColor(level, r)) });
-                }
-                case ClockKind.ToTime:
-                {
-                    double r = ToTargetSeconds(wall);
-                    var (text, _, level, _) = Countdown(r);
-                    return new ClockFace(kind, title, new[] { new FaceLine("", text, "", LevelColor(level, r)) });
-                }
-                case ClockKind.TimeOfDay:
-                {
-                    var (v, suf) = Tod(wall);
-                    return new ClockFace(kind, title, new[] { new FaceLine("", v, suf, normal) });
-                }
-                case ClockKind.CountUp:
-                    return new ClockFace(kind, title, new[] { new FaceLine("", Fmt((long)Math.Floor(Elapsed(t) + 1e-9)), "", normal) });
-                default: // production board
-                {
-                    var (v, suf) = Tod(wall);
-                    double r = Remaining(t);
-                    var (text, _, level, _) = Countdown(r);
-                    return new ClockFace(kind, title, new[]
-                    {
-                        new FaceLine("TIME", v, suf, normal),
-                        new FaceLine("TIMER", text, "", LevelColor(level, r)),
-                        new FaceLine("ELAPSED", Fmt((long)Math.Floor(Elapsed(t) + 1e-9)), "", normal),
-                    });
-                }
+                var s = Timer(t);
+                return new ClockFace(kind, title, new[] { new FaceLine("", s.Text, "", s.Color) });
             }
+            var (v, suf) = Tod(wall);
+            if (kind == ClockKind.TimeOfDay) return new ClockFace(kind, title, new[] { new FaceLine("", v, suf, normal) });
+            // production board
+            var tm = Timer(t);
+            var lines = new List<FaceLine> { new("TIME", v, suf, normal), new("TIMER", tm.Text, "", tm.Color) };
+            if (_s.First(TimerMode.Up) is { } up) lines.Add(Line(up, t, wall) with { Label = "ELAPSED" });
+            return new ClockFace(kind, title, lines);
         }
+    }
+
+    /// <summary>The time and colour of an added timer.</summary>
+    private FaceLine Line(ClockConfig c, double t, DateTime wall)
+    {
+        Color solid = Parse(c.Color, Colors.White);
+        if (c.Mode == TimerMode.ToTime)
+        {
+            var (text, level) = ToTime(ToTargetSeconds(wall, c), c);
+            return new FaceLine("", text, "", c.ColorChange ? ScaleColor(level, 0) : solid);
+        }
+        if (!_runs.TryGetValue(c.Kind, out var run)) return new FaceLine("", "", "", solid);
+        double v = run.At(t);
+        if (run.Up)
+        {
+            double left = run.Set - v;
+            return new FaceLine("", Fmt((long)Math.Floor(v + 1e-6)), "", c.ColorChange && run.Set > 0 ? ScaleColor(Countdown(left, c.WarnAtMin, c.DangerAtMin).level, left) : solid);
+        }
+        var d = Countdown(v, c.WarnAtMin, c.DangerAtMin);
+        return new FaceLine("", d.text, "", c.ColorChange ? ScaleColor(d.level, v) : solid);
     }
 
     /// <summary>State for remotes / Companion. Only changes when something visible changes.</summary>
     public string StateJson(double t, IReadOnlyDictionary<string, bool> enabled)
     {
         var tm = Timer(t);
-        ClockFace cu = Face(ClockKind.CountUp, t), tt = Face(ClockKind.ToTime, t), tod = Face(ClockKind.TimeOfDay, t);
-        bool cRun; double ttR; string target;
-        lock (_gate) { cRun = _cRun; ttR = ToTargetSeconds(DateTime.Now.AddSeconds(t - Now)); target = _target.ToString(@"hh\:mm"); }
-        var ttc = Countdown(ttR);
+        var tod = Face(ClockKind.TimeOfDay, t).Lines[0];
+        ClockConfig? up = _s.First(TimerMode.Up), to = _s.First(TimerMode.ToTime);
+        string upText = "", toText = "", toLevel = "", target = "";
+        bool done = false;
+        if (up != null) upText = Face(up.Kind, t).Lines[0].Value;
+        if (to != null)
+            lock (_gate)
+            {
+                double r = ToTargetSeconds(DateTime.Now.AddSeconds(t - Now), to);
+                (toText, toLevel) = ToTime(r, to);
+                done = r <= 1e-6;
+                target = ShortTime(to.Target);
+            }
         return JsonSerializer.Serialize(new
         {
             t = "timer",
@@ -200,9 +239,14 @@ public sealed class ClockEngine
                 durationText = Fmt((long)tm.Duration), color = Hex(tm.Color),
                 state = tm.Over ? (tm.Running ? "over" : "over-paused") : tm.Running ? "running" : tm.Seconds == (int)Math.Round(tm.Duration) ? "stopped" : "paused"
             },
-            countup = new { text = cu.Lines[0].Value, running = cRun },
-            totime = new { text = tt.Lines[0].Value, over = ttc.over, level = ttc.level, target },
-            tod = new { text = tod.Lines[0].Value + (tod.Lines[0].Suffix.Length > 0 ? " " + tod.Lines[0].Suffix : "") },
+            countup = new { text = upText, running = up != null && Running(up.Kind) },
+            totime = new { text = toText, over = false, done, level = toLevel, target },
+            tod = new { text = tod.Value + (tod.Suffix.Length > 0 ? " " + tod.Suffix : "") },
+            timers = _s.Clocks.Where(c => c.Custom).Select(c =>
+            {
+                var l = Face(c.Kind, t).Lines[0];
+                return new { id = c.Kind, name = c.Name, mode = c.Mode, text = l.Value, color = Hex(l.Color), running = Running(c.Kind), target = c.Mode == TimerMode.ToTime ? ShortTime(c.Target) : "" };
+            }),
             enabled,
             presets = _s.PresetMinutes(),
         });
@@ -210,21 +254,30 @@ public sealed class ClockEngine
 
     // ===================================================================== helpers
     /// <summary>Counting down shows whole seconds rounded up (a fresh 10:00 reads 10:00); from zero it shows +0:00, +0:01 …</summary>
-    private (string text, bool over, string level, int secs) Countdown(double r)
+    private (string text, bool over, string level, int secs) Countdown(double r, double warnMin, double dangerMin)
     {
         if (r > 1e-6)
         {
             long s = (long)Math.Ceiling(r - 1e-6);
-            string level = s > _s.WarnAtMin * 60 ? "green" : s > _s.DangerAtMin * 60 ? "yellow" : "red";
+            string level = s > warnMin * 60 ? "green" : s > dangerMin * 60 ? "yellow" : "red";
             return (Fmt(s), false, level, (int)s);
         }
         long o = (long)Math.Floor(-r + 1e-6);
         return ("+" + Fmt(o), true, "over", -(int)o);
     }
 
-    private Color LevelColor(string level, double r)
+    /// <summary>Countdown to a time of day: stops and holds at 00:00, never counts up.</summary>
+    private (string text, string level) ToTime(double r, ClockConfig c)
     {
-        if (!_s.ColorChange) return Parse(_s.ColorNormal, Colors.White);
+        if (r <= 1e-6) return (Fmt(0), "red");
+        var (text, _, level, _) = Countdown(r, c.WarnAtMin, c.DangerAtMin);
+        return (text, level);
+    }
+
+    private Color LevelColor(string level, double r) => _s.ColorChange ? ScaleColor(level, r) : Parse(_s.ColorNormal, Colors.White);
+
+    private Color ScaleColor(string level, double r)
+    {
         return level switch
         {
             "green" => Parse(_s.ColorGreen, Colors.LimeGreen),
@@ -249,13 +302,17 @@ public sealed class ClockEngine
     }
 
     /// <summary>Seconds until the target time of day (negative once passed); more than 12 h ago means tomorrow's.</summary>
-    private double ToTargetSeconds(DateTime wall)
+    private static double ToTargetSeconds(DateTime wall, ClockConfig c)
     {
-        double r = (_target - wall.TimeOfDay).TotalSeconds;
+        if (!TryParseTimeOfDay(c.Target, out var target)) return 0;
+        double r = (target - wall.TimeOfDay).TotalSeconds;
         if (r < -12 * 3600) r += 24 * 3600;
         else if (r > 12 * 3600) r -= 24 * 3600;
         return r;
     }
+
+    /// <summary>19:30:00 as 19:30; the seconds only when there are some.</summary>
+    public static string ShortTime(string text) => !TryParseTimeOfDay(text, out var t) ? text : t.ToString(t.Seconds == 0 ? @"hh\:mm" : @"hh\:mm\:ss");
 
     public static bool TryParseTimeOfDay(string? text, out TimeSpan t)
     {

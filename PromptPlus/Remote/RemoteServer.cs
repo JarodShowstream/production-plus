@@ -13,6 +13,11 @@ using PptNdi.Outputs;
 
 namespace PptNdi.Remote;
 
+public sealed record FeedInfo(string name, int receivers)
+{
+    public Showstream.Ndi.FeedHealth? health => Showstream.Ndi.FeedMeter.Read(name);
+}
+
 /// <summary>HTTP + WebSocket remote for the notes output. Open http://&lt;this-pc&gt;:port on a phone/tablet.</summary>
 public sealed class RemoteServer : IAsyncDisposable
 {
@@ -33,6 +38,7 @@ public sealed class RemoteServer : IAsyncDisposable
 
     public int ClientCount => _clients.Count;
     public int Port => _port;
+    public Func<List<FeedInfo>>? Feeds;
 
     private sealed class Client
     {
@@ -93,6 +99,7 @@ public sealed class RemoteServer : IAsyncDisposable
         _app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(10) });
         _app.MapGet("/", () => Results.Content(Html, "text/html; charset=utf-8"));
         _app.MapGet("/icon.png", () => Results.Bytes(Icon, "image/png"));
+        _app.MapGet("/api/state", () => { var f = Feeds?.Invoke() ?? new(); return Results.Json(new { receivers = f.Sum(x => x.receivers), feeds = f }); });
         _app.Map("/ws", HandleWs);
         await _app.StartAsync();
     }

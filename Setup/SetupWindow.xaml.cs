@@ -24,15 +24,20 @@ namespace PptSetup
         const string Publisher = "Showstream";
 
         // suite mode: several apps, a Start menu folder, closing all of them, optional removal of old standalone installs
-        sealed class Shortcut { public string Name, Exe, Desc; }
+        sealed class Shortcut { public string Name, Exe, Desc, Args = "", Icon; }
         static readonly Shortcut[] Shortcuts = (Meta("SetupShortcuts") ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(s => s.Split('|')).Where(a => a.Length >= 2).Select(a => new Shortcut { Name = a[0], Exe = a[1], Desc = a.Length > 2 ? a[2] : "" }).ToArray();
+            .Select(s => s.Split('|')).Where(a => a.Length >= 2).Select(a => new Shortcut { Name = a[0], Exe = a[1], Desc = a.Length > 2 ? a[2] : "", Args = a.Length > 3 ? a[3] : "", Icon = a.Length > 4 ? a[4] : null }).ToArray();
         static readonly string StartFolder = Meta("SetupStartFolder");
         static readonly string[] ProcNames = (Meta("SetupProcs") ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
         static readonly string[] LegacyKeys = (Meta("SetupLegacy") ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
         static string StartDir => string.IsNullOrEmpty(StartFolder) ? null : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), StartFolder);
         static string[] AllProcs => ProcNames.Length > 0 ? ProcNames : new[] { ProcName };
         bool _noClose, _removeOldArg;
+
+        // the suite's background agent for Sentry+: "ProductionPlus.exe --agent"
+        static bool HasAgent => ExeName.Equals("ProductionPlus.exe", StringComparison.OrdinalIgnoreCase);
+        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "ProductionPlusAgent";
+        bool _noAgent, _firewall;
 
         static readonly string Version =
             Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
@@ -58,6 +63,7 @@ namespace PptSetup
             _argDir = args.FirstOrDefault(a => a.StartsWith("/dir=", StringComparison.OrdinalIgnoreCase))?.Substring(5);
             _noClose = args.Any(a => a.Equals("/noclose", StringComparison.OrdinalIgnoreCase));          // testing: never touch running apps
             _removeOldArg = args.Any(a => a.Equals("/removeold", StringComparison.OrdinalIgnoreCase));
+            _noAgent = args.Any(a => a.Equals("/noagent", StringComparison.OrdinalIgnoreCase));   // tests: no start-up entry, no agent, no firewall rules
 #if PAYLOAD
             _uninstall = args.Any(a => a.Equals("/uninstall", StringComparison.OrdinalIgnoreCase));
 #else
@@ -85,6 +91,11 @@ namespace PptSetup
             {
                 PathBox.Text = _argDir ?? ExistingInstallDir() ?? DefaultDir;
                 if (ExistingInstallDir() != null) { BtnGo.Content = "Update"; HeadSub.Text = $"Update {AppName} to version " + Version; }
+                if (HasAgent && !_noAgent)
+                {
+                    AgentNote.Visibility = Visibility.Visible;
+                    _firewall = !args.Any(a => a.Equals("/nodeps", StringComparison.OrdinalIgnoreCase));
+                }
                 var missing = Deps.Missing();
                 NdiWarn.Visibility = missing.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
                 ChkDeps.Content = "Also install " + string.Join(" and ", missing.Select(d => d.Name)) + (missing.Length > 1 ? " (both needed)" : " (needed)");
@@ -131,14 +142,15 @@ namespace PptSetup
             return false;
         }
 
-        static void MakeShortcut(string lnk, string target, string workDir, string desc)
+        static void MakeShortcut(string lnk, string target, string workDir, string desc, string args = "", string icon = null)
         {
             var t = Type.GetTypeFromProgID("WScript.Shell");
             dynamic sh = Activator.CreateInstance(t);
             dynamic sc = sh.CreateShortcut(lnk);
             sc.TargetPath = target;
             sc.WorkingDirectory = workDir;
-            sc.IconLocation = target + ",0";
+            sc.Arguments = args;
+            sc.IconLocation = icon != null ? Path.Combine(workDir, icon) : target + ",0";
             sc.Description = desc;
             sc.Save();
         }
@@ -147,6 +159,11 @@ namespace PptSetup
         {
             if (_noClose) return true;
             var procs = AllProcs.SelectMany(n => Process.GetProcessesByName(n)).ToArray();
+            // the agent has no window and nothing to save: stop it without asking (it is started again afterwards)
+            var agents = procs.Where(p => HasAgent && p.ProcessName.Equals(ProcName, StringComparison.OrdinalIgnoreCase) && p.MainWindowHandle == IntPtr.Zero).ToArray();
+            procs = procs.Except(agents).ToArray();
+            void StopAgents() { foreach (var p in agents) try { p.Kill(); p.WaitForExit(4000); } catch { } }
+            if (procs.Length == 0) StopAgents();
             if (procs.Length == 0) return true;
             if (!_silent)
             {
@@ -155,6 +172,7 @@ namespace PptSetup
                     Title, MessageBoxButton.OKCancel, MessageBoxImage.Warning);
                 if (r != MessageBoxResult.OK) return false;
             }
+            StopAgents();      // first, or it would report (or restart) the apps closed below
             foreach (var p in procs)
             {
                 try { p.CloseMainWindow(); if (!p.WaitForExit(4000)) { p.Kill(); p.WaitForExit(4000); } } catch { }
@@ -221,7 +239,12 @@ namespace PptSetup
                     _removeOld = ChkRemoveOld.Visibility == Visibility.Visible && ChkRemoveOld.IsChecked == true;
                     bool deps = NdiWarn.Visibility == Visibility.Visible && ChkDeps.IsChecked == true;
                     await Task.Run(() => DoInstall(dir, desktop));
-                    if (deps) _depsNote = await Task.Run(() => InstallDeps());
+                    _depsNote = await Task.Run(() => InstallDeps(deps));
+                    if (HasAgent && !_noAgent)
+                    {
+                        Deps.RefreshEnvironment();
+                        try { Process.Start(new ProcessStartInfo(Path.Combine(dir, ExeName), "--agent") { WorkingDirectory = dir, UseShellExecute = true }); } catch { }
+                    }
                     _installedDir = dir;
                 }
             }
@@ -260,10 +283,11 @@ namespace PptSetup
         string _depsNote;
 
         /// <summary>Download, verify and install the missing runtimes (one admin prompt). Returns a note for the user, or null.</summary>
-        string InstallDeps()
+        string InstallDeps(bool runtimes)
         {
-            var missing = Deps.Missing();
-            if (missing.Length == 0) return null;
+            var missing = runtimes ? Deps.Missing() : new Deps.Dep[0];
+            bool firewall = _firewall && !Deps.Firewall.Present();
+            if (missing.Length == 0 && !firewall) return null;
             var tmp = Path.Combine(Path.GetTempPath(), "ProductionPlusSetup");
             var ready = new System.Collections.Generic.List<(Deps.Dep, string)>();
             var notes = new System.Collections.Generic.List<string>();
@@ -276,10 +300,10 @@ namespace PptSetup
                 }
                 catch (Exception ex) { notes.Add("Couldn't download " + d.Name + " (" + (ex.InnerException?.Message ?? ex.Message) + ")."); }
             }
-            if (ready.Count > 0)
+            if (ready.Count > 0 || firewall)
             {
-                Report(1.0, "Installing " + string.Join(" and ", ready.Select(r => r.Item1.Name)) + "… (approve the Windows prompt)");
-                var r2 = Deps.InstallElevated(ready);
+                Report(1.0, (ready.Count > 0 ? "Installing " + string.Join(" and ", ready.Select(r => r.Item1.Name)) : "Letting other PCs on this network connect") + "… (approve the Windows prompt)");
+                var r2 = Deps.InstallElevated(ready, firewall);
                 if (r2 != null) notes.Add(r2);
             }
             try { Directory.Delete(tmp, true); } catch { }
@@ -333,7 +357,7 @@ namespace PptSetup
             if (Shortcuts.Length > 0 && StartDir != null)
             {
                 Directory.CreateDirectory(StartDir);
-                foreach (var s in Shortcuts) MakeShortcut(Path.Combine(StartDir, s.Name + ".lnk"), Path.Combine(dir, s.Exe), dir, s.Desc);
+                foreach (var s in Shortcuts) MakeShortcut(Path.Combine(StartDir, s.Name + ".lnk"), Path.Combine(dir, s.Exe), dir, s.Desc, s.Args, s.Icon);
             }
             else MakeShortcut(StartMenuLnk, exe, dir, Tagline);
             if (desktop) MakeShortcut(DesktopLnk, exe, dir, Tagline);
@@ -362,6 +386,8 @@ namespace PptSetup
                 k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
                 k.SetValue("InstallDate", DateTime.Now.ToString("yyyyMMdd"));
             }
+            if (HasAgent && !_noAgent)
+                using (var k = Registry.CurrentUser.CreateSubKey(RunKey)) k.SetValue(RunName, "\"" + exe + "\" --agent");
         }
 
         // ------------------------------------------------------------ uninstall
@@ -374,6 +400,11 @@ namespace PptSetup
             if (!File.Exists(Path.Combine(dir, ExeName)) && !File.Exists(Path.Combine(dir, UninstName)))
                 throw new Exception($"Couldn't find the {AppName} install folder.");
             _uninstDir = dir;
+            if (HasAgent && !_noAgent)
+            {
+                using (var k = Registry.CurrentUser.OpenSubKey(RunKey, true)) k?.DeleteValue(RunName, false);
+                if (!_silent && Deps.Firewall.Present()) { Report(0.05, "Removing the firewall rules… (approve the Windows prompt)"); Deps.Firewall.RemoveElevated(); }
+            }
 
             Report(0.1, "Removing shortcuts…");
             TryDelete(StartMenuLnk);

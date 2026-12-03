@@ -35,4 +35,8 @@
     <Resource Include="Assets\captionsplus.ico" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Shared\SettingsMenu.cs" Link="SettingsMenu.cs" />
+  </ItemGroup>
+
 </Project>

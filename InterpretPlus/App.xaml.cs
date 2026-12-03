@@ -15,6 +15,7 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        Showstream.Theming.SettingsFile.WaitForOld(e.Args);
         Showstream.Theming.ThemeManager.Init(this);
         // hidden test: InterpretPlus.exe --test floor.wav outdir [lookahead]
         //   runs the floor through the pipeline in real time with the local engine and writes en.wav, fr.wav and report.txt
@@ -26,6 +27,8 @@ public partial class App : Application
             Shutdown(code);
             return;
         }
+        int sd = Array.IndexOf(e.Args, "--settings-dir");   // checks: separate settings, as in PPT+
+        if (sd >= 0 && sd + 1 < e.Args.Length) { Settings.OverrideDir = e.Args[sd + 1]; Showstream.Theming.SettingsFile.Override = System.IO.Path.Combine(e.Args[sd + 1], "settings.json"); }
         _mutex = new Mutex(true, @"Local\InterpretPlus.SingleInstance", out bool first);
         if (!first)
         {

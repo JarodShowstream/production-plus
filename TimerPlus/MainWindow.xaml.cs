@@ -11,6 +11,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using TimerPlus.Controls;
 using TimerPlus.Remote;
 
 namespace TimerPlus;
@@ -27,18 +28,17 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _slow = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer _apply = new() { Interval = TimeSpan.FromMilliseconds(250) };
 
-    private sealed class ClockCard
+    /// <summary>A clock in the right-hand column.</summary>
+    private sealed class Tile
     {
-        public required string Kind;
-        public required CheckBox On;
-        public required TextBox Name;
-        public required TextBox Title;
-        public required TextBlock Status;
-        public required Image Preview;
-        public TextBox? Extra;               // target time / presets
-        public CheckBox? Opt1, Opt2;          // 24 h / seconds
+        public required ClockConfig Cfg;
+        public required Border Frame;
+        public required TextBlock Time, Name, Status;
+        public required Button Ndi;
+        public Button? Run;
+        public string Shown = "";
     }
-    private readonly Dictionary<string, ClockCard> _cards = new();
+    private readonly List<Tile> _tiles = new();
 
     private static readonly string[] Fonts = { "Bahnschrift SemiBold", "Bahnschrift", "Segoe UI Semibold", "Segoe UI Bold", "Arial Bold", "Consolas Bold", "Cascadia Mono SemiBold" };
 
@@ -47,11 +47,13 @@ public partial class MainWindow : Window
         InitializeComponent();
         _engine = new ClockEngine(_s);
         _out = new OutputManager(_engine, _s);
-        _out.FrameRendered += (kind, bmp) => Dispatcher.BeginInvoke(() => ShowPreview(kind, bmp));
+        _out.FrameRendered += (kind, bmp) => { if (kind == ClockKind.Timer) Dispatcher.BeginInvoke(() => MainPreview.Source = bmp); };
         _out.Ticked += () => _remote?.Refresh();
 
         foreach (var f in Fonts) FontBox.Items.Add(new ComboBoxItem { Content = f, Tag = f, FontFamily = new FontFamily(f.Replace(" SemiBold", "").Replace(" Semibold", "").Replace(" Bold", "")) });
-        foreach (var k in ClockKind.All) BuildClockCard(k);
+        Line.Format = s => _engine.Fmt(s);
+        Line.Moved += left => _engine.SetRemaining(ClockKind.Timer, left);
+        BuildTiles();
         BuildAdjust();
         LoadUi();
         BuildPresets();
@@ -67,99 +69,212 @@ public partial class MainWindow : Window
         PreviewKeyDown += Window_PreviewKeyDown;
         Loaded += async (_, _) => { try { await CompRefresh(); } catch { } };
         SourceInitialized += (_, _) => DarkTitleBar();
-        Closing += (_, _) => { _s.Save(); _out.Dispose(); _ = _remote?.DisposeAsync(); };
+        Closing += (_, _) => { Keyboard.ClearFocus(); if (_apply.IsEnabled) { _apply.Stop(); ApplyNow(); } _s.Save(); _out.Dispose(); _ = _remote?.DisposeAsync(); };
     }
 
-    // ===================================================================== clock cards
-    private void BuildClockCard(string kind)
+    // ===================================================================== the other clocks
+    // the clocks are monitors: black in the light theme too
+    private static Brush Solid(string hex) { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); b.Freeze(); return b; }
+    private static readonly Brush TileText = Solid("#F2F2F7"), TileDim = Solid("#B4B4BE"), TileCtl = Solid("#26262C"), TileOff = Solid("#2A2A31"), OnAccent = Solid("#0E0E11");
+
+    private void BuildTiles()
     {
-        var cfg = _s.Clock(kind);
-        var card = new Border { Style = (Style)FindResource("CardStyle"), Padding = new Thickness(14) };
-        var stack = new StackPanel();
-        card.Child = stack;
+        Tiles.Children.Clear(); _tiles.Clear();
+        foreach (var cfg in _s.Clocks.Where(c => c.Kind != ClockKind.Timer)) BuildTile(cfg);
+        UpdateReadout(); UpdateStatus();
+    }
 
-        var head = new DockPanel();
-        var badge = new Border { Style = (Style)FindResource("Badge"), VerticalAlignment = VerticalAlignment.Center };
-        var status = new TextBlock { FontSize = 11.5, Text = "off" };
-        badge.Child = status;
-        DockPanel.SetDock(badge, Dock.Right);
-        head.Children.Add(badge);
-        var on = new CheckBox { Content = ClockKind.Title(kind), FontWeight = FontWeights.SemiBold, FontSize = 14, IsChecked = cfg.Enabled };
-        on.Checked += Any_Changed; on.Unchecked += Any_Changed;
-        head.Children.Add(on);
-        stack.Children.Add(head);
+    private static Button TileButton(string text, string tip, Action click)
+    {
+        var b = new Button { Content = text, ToolTip = tip, Padding = new Thickness(11, 6, 11, 6), Margin = new Thickness(4, 0, 0, 0), Background = TileCtl, Foreground = TileText };
+        b.Click += (_, _) => click();
+        return b;
+    }
 
-        string blurb = kind switch
+    private void BuildTile(ClockConfig cfg)
+    {
+        string id = cfg.Kind;
+        var time = new TextBlock { FontFamily = new FontFamily("Bahnschrift"), FontWeight = FontWeights.SemiBold, FontSize = 60, TextAlignment = TextAlignment.Right };
+        System.Windows.Documents.Typography.SetNumeralAlignment(time, FontNumeralAlignment.Tabular);
+        var view = new Viewbox { Child = time, Height = id == ClockKind.Production ? 124 : 68, Margin = new Thickness(10, 8, 10, 4) };
+        var name = new TextBlock { FontFamily = new FontFamily("Bahnschrift"), FontSize = 16, FontWeight = FontWeights.SemiBold, Foreground = TileText, TextTrimming = TextTrimming.CharacterEllipsis };
+        var status = new TextBlock { Foreground = TileDim, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        Button? run = null;
+        if (cfg.Mode is TimerMode.Down or TimerMode.Up)
         {
-            ClockKind.Timer => "The main countdown. At zero a + appears and it counts up.",
-            ClockKind.ToTime => "Counts down to a time of day (a show start, a break end), then counts up past it.",
-            ClockKind.TimeOfDay => "The current time from this PC's clock.",
-            ClockKind.CountUp => "A stopwatch: start, pause and reset it here or from Companion.",
-            _ => "Time of day, the timer and the count up stacked on one board, for a confidence or green-room screen.",
-        };
-        stack.Children.Add(new TextBlock { Text = blurb, Style = (Style)FindResource("Hint"), Margin = new Thickness(26, 2, 0, 10) });
+            run = TileButton("Start", "Start or pause this timer", () => _engine.Toggle(id));
+            run.MinWidth = 62;
+            buttons.Children.Add(run);
+            buttons.Children.Add(TileButton("Reset", cfg.Mode == TimerMode.Up ? "Back to 0" : "Back to the set time", () => _engine.Reset(id)));
+        }
+        var ndi = TileButton("", "Switch this clock's NDI output on or off", () => { cfg.Enabled = !cfg.Enabled; ApplyNow(); });
+        ndi.MinWidth = 66;
+        buttons.Children.Add(ndi);
+        buttons.Children.Add(TileButton("Edit", "Change this clock", () => Edit(cfg)));
+        DockPanel.SetDock(buttons, Dock.Right);
+        var bar = new DockPanel { Margin = new Thickness(10, 0, 6, 6) };
+        bar.Children.Add(buttons);
+        bar.Children.Add(new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { name, status } });
+        var frame = new Border { Background = Brushes.Black, BorderThickness = new Thickness(3), Margin = new Thickness(0, 0, 0, 4), Child = new StackPanel { Children = { view, bar } } };
+        Tiles.Children.Add(frame);
+        _tiles.Add(new Tile { Cfg = cfg, Frame = frame, Time = time, Name = name, Status = status, Ndi = ndi, Run = run });
+    }
 
-        var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(100) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition());
-        int row = 0;
-        TextBox AddRow(string label, string value, string tip = "")
+    private void ShowNdi(Button b, bool on)
+    {
+        b.Content = on ? "NDI on" : "NDI off";
+        b.Background = on ? (Brush)FindResource("Accent") : TileCtl;
+        b.Foreground = on ? OnAccent : TileText;
+    }
+
+    private void AddTimer_Click(object sender, RoutedEventArgs e)
+    {
+        var t = _s.AddTimer(TimerMode.Down, "New timer");
+        ApplyNow(); Edit(t);
+    }
+
+    private void SpeakerEdit_Click(object sender, RoutedEventArgs e) { Tabs.SelectedItem = ClocksTab; Edit(_s.Find(ClockKind.Timer)!); }
+    private void MainNdi_Click(object sender, RoutedEventArgs e) { var c = _s.Find(ClockKind.Timer)!; c.Enabled = !c.Enabled; ApplyNow(); }
+
+    private void CloseEdit() { Keyboard.ClearFocus(); EditView.Visibility = Visibility.Collapsed; TilesView.Visibility = Visibility.Visible; BuildTiles(); }
+
+    /// <summary>The settings of one clock, in place of the list. Everything applies as it is changed.</summary>
+    private void Edit(ClockConfig cfg)
+    {
+        Keyboard.ClearFocus();      // commits a box still being typed in
+        EditPanel.Children.Clear();
+        TilesView.Visibility = Visibility.Collapsed; EditView.Visibility = Visibility.Visible;
+
+        var head = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+        var done = new Button { Content = "Done", Style = (Style)FindResource("AccentButton"), Padding = new Thickness(22, 8, 22, 8) };
+        done.Click += (_, _) => CloseEdit();
+        DockPanel.SetDock(done, Dock.Right);
+        head.Children.Add(done);
+        var title = new TextBlock { Text = cfg.Display, Style = (Style)FindResource("H1"), TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(4, 0, 8, 0) };
+        head.Children.Add(title);
+        EditPanel.Children.Add(head);
+
+        StackPanel Card() { var p = new StackPanel(); EditPanel.Children.Add(new Border { Style = (Style)FindResource("CardStyle"), Padding = new Thickness(14, 8, 14, 10), Child = p }); return p; }
+        void Row(Panel to, string label, FrameworkElement el)
         {
-            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(42) });
-            var l = new TextBlock { Text = label, Style = (Style)FindResource("Label") };
-            Grid.SetRow(l, row); grid.Children.Add(l);
-            var tb = new TextBox { Text = value, VerticalAlignment = VerticalAlignment.Center, ToolTip = tip.Length > 0 ? tip : null };
-            tb.TextChanged += Any_Changed;
-            Grid.SetRow(tb, row); Grid.SetColumn(tb, 1); grid.Children.Add(tb);
-            row++;
+            var g = new Grid { MinHeight = 42 };
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(112) }); g.ColumnDefinitions.Add(new ColumnDefinition());
+            g.Children.Add(new TextBlock { Text = label, Style = (Style)FindResource("Label") });
+            el.VerticalAlignment = VerticalAlignment.Center; el.Margin = new Thickness(0, 3, 0, 3); Grid.SetColumn(el, 1); g.Children.Add(el);
+            to.Children.Add(g);
+        }
+        void Hint(Panel to, string text) => to.Children.Add(new TextBlock { Text = text, Style = (Style)FindResource("Hint"), Margin = new Thickness(0, 2, 0, 6) });
+        // live: on every change. Otherwise when Enter is pressed or the box is left, so half-typed names never become NDI sources.
+        TextBox Box(string value, Func<string, bool> set, bool live = false)
+        {
+            var tb = new TextBox { Text = value };
+            void Commit() { if (set(tb.Text.Trim())) { tb.ClearValue(BorderBrushProperty); Any_Changed(tb, new RoutedEventArgs()); } else tb.BorderBrush = (Brush)FindResource("Bad"); }
+            if (live) tb.TextChanged += (_, _) => Commit();
+            else
+            {
+                string last = value;
+                void Once() { if (tb.Text != last) { last = tb.Text; Commit(); } }
+                tb.LostKeyboardFocus += (_, _) => Once();
+                tb.KeyDown += (_, e) => { if (e.Key == Key.Enter) { Once(); e.Handled = true; } };
+            }
             return tb;
         }
-        var name = AddRow("NDI name", cfg.NdiName);
-        var title = AddRow("Caption", cfg.Title, "Optional text above the time, e.g. TIME REMAINING");
-        var c = new ClockCard { Kind = kind, On = on, Name = name, Title = title, Status = status, Preview = new Image() };
-        if (kind == ClockKind.Timer) c.Extra = AddRow("Presets", _s.Presets, "Preset buttons, in minutes, e.g. 1, 3, 5, 10, 15, 30, 60");
-        if (kind == ClockKind.ToTime) c.Extra = AddRow("Count to", ToDisplayTime(_s.TargetTime), "A time of day: 19:30 or 7:30 PM");
-        stack.Children.Add(grid);
-
-        if (kind == ClockKind.TimeOfDay)
+        CheckBox Check(string text, bool on, Action<bool> set)
         {
-            var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
-            c.Opt1 = new CheckBox { Content = "24-hour", IsChecked = _s.Use24h, Margin = new Thickness(0, 0, 20, 0) };
-            c.Opt2 = new CheckBox { Content = "Seconds", IsChecked = _s.TodSeconds };
-            foreach (var cb in new[] { c.Opt1, c.Opt2 }) { cb.Checked += Any_Changed; cb.Unchecked += Any_Changed; p.Children.Add(cb); }
-            stack.Children.Add(p);
+            var c = new CheckBox { Content = text, IsChecked = on };
+            void Flip(object o, RoutedEventArgs e) { set(c.IsChecked == true); Any_Changed(o, e); }
+            c.Checked += Flip; c.Unchecked += Flip;
+            return c;
         }
-        if (kind is ClockKind.CountUp or ClockKind.Production)
-        {
-            var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
-            p.Children.Add(new TextBlock { Text = kind == ClockKind.Production ? "Elapsed" : "Count up", Foreground = (Brush)FindResource("Dim"), Width = 100 });
-            foreach (var (label, act) in new (string, Action)[] { ("Start", _engine.CountStart), ("Pause", _engine.CountPause), ("Reset", _engine.CountReset) })
+        bool Minutes(string t, Action<double> set) { if (!double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out var m) || m < 0) return false; set(m); return true; }
+
+        TextBox ndiName = null!;
+        var top = Card();
+        if (cfg.Custom)
+            Row(top, "Name", Box(cfg.Name, t =>
             {
-                var b = new Button { Content = label, Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 8, 0) };
-                b.Click += (_, _) => act();
-                p.Children.Add(b);
-            }
-            stack.Children.Add(p);
+                if (t.Length == 0) return false;
+                bool follows = cfg.NdiName == "Timer+ " + cfg.Name;     // not renamed by hand: keep it in step
+                cfg.Name = t; title.Text = t;
+                if (follows) ndiName.Text = cfg.NdiName = UniqueNdi("Timer+ " + t, cfg);
+                return true;
+            }));
+        Row(top, "Label", Box(cfg.Title, t => { cfg.Title = t; return true; }, live: true));
+        Hint(top, "The label is drawn above the time in the NDI picture. Leave it empty for none.");
+        ndiName = Box(cfg.NdiName, t => { if (t.Length == 0 || UniqueNdi(t, cfg) != t) return false; cfg.NdiName = t; return true; });
+        Row(top, "NDI name", ndiName);
+        top.Children.Add(Check("Send over NDI", cfg.Enabled, on => cfg.Enabled = on));
+
+        if (cfg.Kind == ClockKind.Timer)
+        {
+            Row(top, "Preset buttons", Box(_s.Presets, t => { _s.Presets = t; BuildPresets(); return true; }));
+            Hint(top, "Minutes, separated by commas. The colours are under Colours.");
+        }
+        if (cfg.Kind == ClockKind.TimeOfDay)
+        {
+            top.Children.Add(Check("24-hour", _s.Use24h, on => _s.Use24h = on));
+            top.Children.Add(Check("Seconds", _s.TodSeconds, on => _s.TodSeconds = on));
+        }
+        if (cfg.Kind == ClockKind.Production)
+            Hint(top, _s.First(TimerMode.Up) is { } up ? $"Shows the time of day, the speaker timer and, as elapsed, {up.Name}." : "Shows the time of day and the speaker timer. Add a count-up timer to show elapsed time too.");
+        if (!cfg.Custom) return;
+
+        // ---- how it counts
+        EditPanel.Children.Add(new TextBlock { Text = "Counting", Style = (Style)FindResource("Section") });
+        var count = Card();
+        var mode = new ComboBox();
+        foreach (var (tag, text) in new[] { (TimerMode.Down, "Down"), (TimerMode.Up, "Up"), (TimerMode.ToTime, "Down to a time of day") }) mode.Items.Add(new ComboBoxItem { Tag = tag, Content = text });
+        Select(mode, cfg.Mode);
+        mode.SelectionChanged += (_, _) => { cfg.Mode = TagOf(mode); ApplyNow(); Edit(cfg); };
+        Row(count, "Direction", mode);
+        if (cfg.Mode == TimerMode.ToTime)
+        {
+            Row(count, "Time", Box(ClockEngine.ShortTime(cfg.Target), t => _engine.SetTarget(cfg.Kind, t), live: true));
+            Hint(count, "19:30 or 7:30 PM. It holds at 00:00.");
+        }
+        else
+        {
+            bool isUp = cfg.Mode == TimerMode.Up;
+            Row(count, isUp ? "Goal" : "Start from", Box(_engine.Fmt((long)cfg.Seconds), t => ClockEngine.TryParseDuration(t, out var secs) && _engine.Set(cfg.Kind, secs)));
+            Hint(count, isUp ? "Only used for the colours: they work towards this time. 0 means no goal."
+                             : "5 is five minutes; 2:30 and 1:00:00 also work. Press Enter to set it. After 00:00 it runs over, like the speaker timer.");
         }
 
-        // small preview of this clock's NDI picture
-        var pv = new Border { CornerRadius = new CornerRadius(8), ClipToBounds = true, Margin = new Thickness(0, 12, 0, 0), Height = 120,
-            Background = (Brush)FindResource("Checker"), BorderBrush = (Brush)FindResource("Line"), BorderThickness = new Thickness(1) };
-        c.Preview.Stretch = Stretch.Uniform;
-        RenderOptions.SetBitmapScalingMode(c.Preview, BitmapScalingMode.HighQuality);
-        pv.Child = c.Preview;
-        stack.Children.Add(pv);
+        // ---- colours
+        EditPanel.Children.Add(new TextBlock { Text = "Colours", Style = (Style)FindResource("Section") });
+        var col = Card();
+        col.Children.Add(Check("Change colour as time runs out", cfg.ColorChange, on => { cfg.ColorChange = on; ApplyNow(); Edit(cfg); }));
+        if (cfg.ColorChange)
+        {
+            static string Num(double d) => d.ToString(CultureInfo.InvariantCulture);
+            Row(col, "Green above", Box(Num(cfg.WarnAtMin), t => Minutes(t, m => cfg.WarnAtMin = m), live: true));
+            Row(col, "Red from", Box(Num(cfg.DangerAtMin), t => Minutes(t, m => cfg.DangerAtMin = m), live: true));
+            Hint(col, cfg.Mode == TimerMode.Up ? "Minutes left to the goal, yellow in between. With no goal it stays one colour." : "Minutes left, yellow in between.");
+        }
+        if (!cfg.ColorChange || cfg.Mode == TimerMode.Up)
+        {
+            var pick = new ColorPicker { Hex = cfg.Color };
+            pick.ColorChanged += (o, e) => { if (IsHex(pick.Hex)) { cfg.Color = pick.Hex; Any_Changed(o, e); } };
+            Row(col, "One colour", pick);
+        }
 
-        _cards[kind] = c;
-        ClockPanel.Children.Add(card);
+        var remove = new Button { Content = "Remove this timer", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0) };
+        remove.Click += (_, _) =>
+        {
+            int rx = _out.Status().TryGetValue(cfg.Kind, out var v) ? v.connections : 0;
+            if (MessageBox.Show(this, $"Remove {cfg.Name}?" + (cfg.Enabled ? $"\n\nIts NDI source {cfg.NdiName} goes away" + (rx > 0 ? $", and {rx} receiver{(rx == 1 ? " is" : "s are")} using it." : ".") : ""),
+                                "Timer+", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+            _s.Remove(cfg.Kind); ApplyNow(); CloseEdit();
+        };
+        EditPanel.Children.Add(remove);
     }
 
-    private static string ToDisplayTime(string t) => ClockEngine.TryParseTimeOfDay(t, out var ts) ? ts.ToString(@"hh\:mm") : t;
-
-    private void ShowPreview(string kind, BitmapSource bmp)
+    private string UniqueNdi(string name, ClockConfig mine)
     {
-        if (_cards.TryGetValue(kind, out var c)) c.Preview.Source = bmp;
-        if (kind == ClockKind.Timer) MainPreview.Source = bmp;
+        string n = name;
+        for (int i = 2; _s.Clocks.Any(c => c != mine && c.NdiName.Trim().Equals(n, StringComparison.OrdinalIgnoreCase)); i++) n = $"{name} {i}";
+        return n;
     }
 
     // ===================================================================== operate
@@ -168,8 +283,7 @@ public partial class MainWindow : Window
         PresetPanel.Children.Clear();
         foreach (var m in _s.PresetMinutes())
         {
-            var b = new Button { Content = m < 1 ? $"{m * 60:0} s" : $"{m:0.##} min", MinWidth = 78, Padding = new Thickness(10, 9, 10, 9), Margin = new Thickness(0, 0, 6, 8),
-                FontWeight = FontWeights.SemiBold, ToolTip = "Set the timer (doesn't start it)" };
+            var b = new Button { Content = m < 1 ? $"{m * 60:0} s" : $"{m:0.##} min", Style = (Style)FindResource("Adj"), ToolTip = "Set the timer (doesn't start it)" };
             double secs = m * 60;
             b.Click += (_, _) => _engine.TimerSet(secs);
             PresetPanel.Children.Add(b);
@@ -178,11 +292,10 @@ public partial class MainWindow : Window
 
     private void BuildAdjust()
     {
-        foreach (int sign in new[] { 1, -1 })
-            foreach (int m in new[] { 1, 5, 10, 15, 30, 60 })
+        foreach (int m in new[] { -60, -30, -15, -10, -5, -1, 1, 5, 10, 15, 30, 60 })
             {
-                var b = new Button { Content = (sign > 0 ? "+" : "−") + m, Style = (Style)FindResource("Adj"), ToolTip = $"{(sign > 0 ? "Add" : "Remove")} {m} minute{(m == 1 ? "" : "s")}" };
-                int s = sign * m * 60;
+                var b = new Button { Content = (m > 0 ? "+" : "−") + Math.Abs(m), Style = (Style)FindResource("Adj"), ToolTip = $"{(m > 0 ? "Add" : "Remove")} {Math.Abs(m)} minute{(Math.Abs(m) == 1 ? "" : "s")}" };
+                int s = m * 60;
                 b.Click += (_, _) => _engine.TimerAdjust(s);
                 AdjustGrid.Children.Add(b);
             }
@@ -205,16 +318,37 @@ public partial class MainWindow : Window
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Space && Keyboard.FocusedElement is not TextBox) { _engine.TimerToggle(); e.Handled = true; }
+        if (e.Key == Key.Space && Keyboard.FocusedElement is not (TextBox or ComboBox or ComboBoxItem or MenuItem)) { _engine.TimerToggle(); e.Handled = true; }
     }
+
+    private string _mainRx = "";
 
     private void UpdateReadout()
     {
         var t = _engine.Timer(ClockEngine.Now);
         BigTime.Text = t.Text;
         BigTime.Foreground = new SolidColorBrush(t.Color);
-        string state = t.Over ? (t.Running ? "Over time" : "Over time · paused") : t.Running ? "Running" : t.Seconds == (int)Math.Round(t.Duration) ? "Ready" : "Paused";
-        BigState.Text = $"{state}  ·  set to {_engine.Fmt((long)t.Duration)}";
+        string state = t.Over ? (t.Running ? "Over time" : "Over time, paused") : t.Running ? "Running" : t.Seconds == (int)Math.Round(t.Duration) ? "Ready" : "Paused";
+        BigState.Text = $"{state}, set to {_engine.Fmt((long)t.Duration)}, {_mainRx}";
+        Line.Update(t.Duration, t.Left, _s.WarnAtMin * 60, _s.DangerAtMin * 60,
+            ClockEngine.Parse(_s.ColorGreen, Colors.LimeGreen), ClockEngine.Parse(_s.ColorYellow, Colors.Gold), ClockEngine.Parse(_s.ColorRed, Colors.Red));
+        if (TilesView.Visibility != Visibility.Visible) return;
+        foreach (var tile in _tiles)
+        {
+            var face = _engine.Face(tile.Cfg.Kind, ClockEngine.Now);
+            if (face.Key != tile.Shown)
+            {
+                tile.Shown = face.Key;
+                tile.Time.Inlines.Clear();
+                foreach (var l in face.Lines)
+                {
+                    if (tile.Time.Inlines.Count > 0) tile.Time.Inlines.Add(new System.Windows.Documents.LineBreak());
+                    if (l.Label.Length > 0) tile.Time.Inlines.Add(new System.Windows.Documents.Run(l.Label[0] + l.Label[1..].ToLowerInvariant() + "   ") { FontSize = 28, Foreground = TileDim });
+                    tile.Time.Inlines.Add(new System.Windows.Documents.Run(l.Value + (l.Suffix.Length > 0 ? " " + l.Suffix : "")) { Foreground = new SolidColorBrush(l.Color) });
+                }
+            }
+            if (tile.Run != null) tile.Run.Content = _engine.Running(tile.Cfg.Kind) ? "Pause" : "Start";
+        }
     }
 
     // ===================================================================== settings
@@ -268,23 +402,9 @@ public partial class MainWindow : Window
         var fr = TagOf(FpsBox).Split('/'); _s.FrameRateN = int.Parse(fr[0]); _s.FrameRateD = int.Parse(fr[1]);
         if (int.TryParse(PortBox.Text, out var port) && port is > 1024 and < 65535) _s.RemotePort = port;
 
-        foreach (var c in _cards.Values)
-        {
-            var cfg = _s.Clock(c.Kind);
-            cfg.Enabled = c.On.IsChecked == true;
-            if (c.Name.Text.Trim().Length > 0) cfg.NdiName = c.Name.Text.Trim();
-            cfg.Title = c.Title.Text;
-            if (c.Kind == ClockKind.Timer && c.Extra != null && _s.Presets != c.Extra.Text) { _s.Presets = c.Extra.Text; BuildPresets(); }
-            if (c.Kind == ClockKind.ToTime && c.Extra != null)
-            {
-                bool ok = ClockEngine.TryParseTimeOfDay(c.Extra.Text, out var ts);
-                if (ok) _s.TargetTime = ts.ToString(@"hh\:mm\:ss");
-                if (ok) c.Extra.ClearValue(BorderBrushProperty); else c.Extra.BorderBrush = (Brush)FindResource("Bad");
-            }
-            if (c.Kind == ClockKind.TimeOfDay) { _s.Use24h = c.Opt1!.IsChecked == true; _s.TodSeconds = c.Opt2!.IsChecked == true; }
-            if (!cfg.Enabled) { c.Preview.Source = null; if (c.Kind == ClockKind.Timer) MainPreview.Source = null; }
-        }
-        MainPreviewOff.Visibility = _s.Clock(ClockKind.Timer).Enabled ? Visibility.Collapsed : Visibility.Visible;
+        bool mainOn = _s.Find(ClockKind.Timer)!.Enabled;
+        if (!mainOn) MainPreview.Source = null;
+        MainPreviewOff.Visibility = mainOn ? Visibility.Collapsed : Visibility.Visible;
 
         _engine.ApplySettings(_s);
         _out.Apply(_s);
@@ -296,17 +416,14 @@ public partial class MainWindow : Window
     /// <summary>From Companion / the web remote: switch a clock on or off (null = toggle).</summary>
     private bool SetClockEnabled(string kind, bool? on)
     {
-        Dispatcher.BeginInvoke(() =>
-        {
-            var cb = _cards[kind].On;
-            cb.IsChecked = on ?? cb.IsChecked != true;   // fires Any_Changed → applies
-        });
+        if (_s.Find(kind) is not { } cfg) return false;
+        Dispatcher.BeginInvoke(() => { cfg.Enabled = on ?? !cfg.Enabled; ApplyNow(); });
         return true;
     }
 
     private IReadOnlyDictionary<string, bool> EnabledMap()
     {
-        lock (_s) return _s.Clocks.ToDictionary(c => c.Kind, c => c.Enabled);
+        return _s.Clocks.ToDictionary(c => c.Kind, c => c.Enabled);
     }
 
     // ===================================================================== remote / status
@@ -315,7 +432,7 @@ public partial class MainWindow : Window
         var old = _remote; _remote = null;
         if (old != null) await old.DisposeAsync();
         _remotePort = _s.RemotePort;
-        var r = new RemoteServer(_engine, _remotePort, SetClockEnabled, EnabledMap);
+        var r = new RemoteServer(_engine, _remotePort, SetClockEnabled, EnabledMap) { Feeds = () => _out.Status().Values.Select(v => (v.name, v.connections)) };
         try { await r.StartAsync(); _remote = r; }
         catch (Exception ex) { ErrorText.Text = $"Remote/Companion port {_remotePort} is busy ({ex.GetBaseException().Message}). Pick another port."; }
         UpdateStatus();
@@ -327,11 +444,18 @@ public partial class MainWindow : Window
         int on = st.Count, viewers = st.Values.Sum(v => v.connections);
         if (!_out.NdiReady && _out.Error.Length > 0) { NdiDot.Fill = (Brush)FindResource("Bad"); NdiStatus.Text = "NDI unavailable"; }
         else if (on == 0) { NdiDot.Fill = (Brush)FindResource("Idle"); NdiStatus.Text = "No clocks switched on"; }
-        else { NdiDot.Fill = (Brush)FindResource(viewers > 0 ? "Live" : "Idle"); NdiStatus.Text = $"{on} NDI source{(on == 1 ? "" : "s")} · {viewers} receiver{(viewers == 1 ? "" : "s")}"; }
-        foreach (var c in _cards.Values)
+        else { NdiDot.Fill = (Brush)FindResource(viewers > 0 ? "Live" : "Idle"); NdiStatus.Text = $"{on} NDI source{(on == 1 ? "" : "s")}, {viewers} receiver{(viewers == 1 ? "" : "s")}"; }
+        string Rx(string id) => st.TryGetValue(id, out var v) ? v.connections == 0 ? "no receivers" : v.connections == 1 ? "1 receiver" : $"{v.connections} receivers" : "NDI off";
+        _mainRx = Rx(ClockKind.Timer);
+        bool main = _s.Find(ClockKind.Timer)!.Enabled;
+        ShowNdi(MainNdi, main);
+        MainFrame.BorderBrush = main ? (Brush)FindResource("Accent") : TileOff;
+        foreach (var t in _tiles)
         {
-            if (st.TryGetValue(c.Kind, out var v)) c.Status.Text = v.connections > 0 ? $"live · {v.connections} rx" : "on · no receivers";
-            else c.Status.Text = "off";
+            t.Name.Text = t.Cfg.Display;
+            t.Status.Text = t.Cfg.Mode == TimerMode.ToTime ? $"to {ClockEngine.ShortTime(t.Cfg.Target)}, {Rx(t.Cfg.Kind)}" : Rx(t.Cfg.Kind);
+            t.Frame.BorderBrush = t.Cfg.Enabled ? (Brush)FindResource("Accent") : TileOff;
+            ShowNdi(t.Ndi, t.Cfg.Enabled);
         }
         var err = _out.Error;
         if (err.Length > 0) ErrorText.Text = err;
@@ -408,10 +532,10 @@ public partial class MainWindow : Window
                    : tgz != null && installed.Contains(PackageVersion(tgz)) ? $"Production+ module {installed.Last()} installed"
                    : $"Production+ module {installed.Last()} installed (an update is available)";
         CompDot.Fill = (Brush)FindResource(!running ? "Idle" : installed.Count > 0 ? "Live" : "Warn");
-        CompStatus.Text = running ? $"Companion is running (port {port}) · {mod}" : $"Companion isn't running on this PC · {mod}";
+        CompStatus.Text = running ? $"Companion is running (port {port}). {mod}" : $"Companion isn't running on this PC. {mod}";
         CompInstallBtn.Content = installed.Count > 0 && tgz != null && installed.Contains(PackageVersion(tgz)) ? "Reinstall the Production+ module" : "Install the Production+ module";
         CompInstallBtn.IsEnabled = CompPageBtn.IsEnabled = running && tgz != null && !_compBusy;
-        if (tgz == null) CompStatus.Text += " · module files missing from this install";
+        if (tgz == null) CompStatus.Text += ". The module files are missing from this install";
         if (running && string.IsNullOrWhiteSpace(CompPage.Text) && empty.Count > 0) CompPage.Text = empty[0].ToString();
         if (running) CompPageHint.Text = (empty.Count > 0 ? $"Empty pages: {string.Join(", ", empty.Take(8))}{(empty.Count > 8 ? " …" : "")}. " : "There are no empty pages. ")
                                          + "The Timer+ page replaces whatever is on the page you pick.";

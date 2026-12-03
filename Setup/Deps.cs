@@ -117,11 +117,11 @@ namespace PptSetup
         /// Runs the downloaded installers in one elevated copy of this setup (one admin prompt).
         /// Returns null when everything worked, else a message. Declining the prompt is not an error for the main install.
         /// </summary>
-        public static string InstallElevated(IList<(Dep dep, string file)> items)
+        public static string InstallElevated(IList<(Dep dep, string file)> items, bool firewall = false)
         {
-            if (items.Count == 0) return null;
+            if (items.Count == 0 && !firewall) return null;
             var self = Process.GetCurrentProcess().MainModule.FileName;
-            var args = "/deps " + string.Join(" ", items.Select(i => $"\"{i.dep.Key}={i.file}\""));
+            var args = "/deps " + string.Join(" ", items.Select(i => $"\"{i.dep.Key}={i.file}\"")) + (firewall ? " firewall=add" : "");
             try
             {
                 using (var p = Process.Start(new ProcessStartInfo(self, args) { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden }))
@@ -131,10 +131,12 @@ namespace PptSetup
             }
             catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
             {
-                return "Administrator permission was declined, so " + string.Join(" and ", items.Select(i => i.dep.Name)) + " wasn't installed.";
+                return "Administrator permission was declined. " + (items.Count > 0 ? string.Join(" and ", items.Select(i => i.dep.Name)) + " wasn't installed. " : "") +
+                       (firewall ? "The firewall wasn't opened, so other PCs may not reach this one. Run setup again to allow it." : "");
             }
+            string fw = firewall && !Firewall.Present() ? "The Windows firewall rules couldn't be added, so other PCs may not reach this one. " : "";
             var still = items.Where(i => !i.dep.Installed()).Select(i => i.dep.Name).ToList();
-            return still.Count == 0 ? null : string.Join(" and ", still) + " didn't install. You can install " + (still.Count > 1 ? "them" : "it") + " by hand: " +
+            return still.Count == 0 ? (fw.Length > 0 ? fw : null) : fw + string.Join(" and ", still) + " didn't install. You can install " + (still.Count > 1 ? "them" : "it") + " by hand: " +
                    string.Join(", ", items.Where(i => still.Contains(i.dep.Name)).Select(i => i.dep.Key == "ndi" ? "ndi.video/tools" : "aka.ms/vs/17/release/vc_redist.x64.exe"));
         }
 
@@ -146,6 +148,7 @@ namespace PptSetup
             {
                 int eq = a.IndexOf('=');
                 if (eq <= 0) continue;
+                if (a == "firewall=add" || a == "firewall=remove") { if (!Firewall.Set(a == "firewall=add")) failures++; continue; }
                 var dep = All.FirstOrDefault(d => d.Key == a.Substring(0, eq));
                 var file = a.Substring(eq + 1);
                 if (dep == null || !File.Exists(file) || !SignedBy(file, dep.Signer)) { failures++; continue; }
@@ -160,6 +163,43 @@ namespace PptSetup
                 catch { failures++; }
             }
             return failures;
+        }
+
+        /// <summary>
+        /// Lets other PCs on the same network reach the agent and the web remotes (9089 agent, 9090 PPT+, 9091 Prompt+, 9093 Timer+)
+        /// and the agent's "I'm here" message (UDP 9088). Local network only, never the internet.
+        /// </summary>
+        public static class Firewall
+        {
+            const string Tcp = "Production+ remotes", Udp = "Production+ discovery";
+
+            public static bool Present() => Netsh($"show rule name=\"{Tcp}\"") && Netsh($"show rule name=\"{Udp}\"");
+
+            /// <summary>Needs admin.</summary>
+            public static bool Set(bool on)
+            {
+                Netsh($"delete rule name=\"{Tcp}\""); Netsh($"delete rule name=\"{Udp}\"");      // no duplicates
+                return !on || (Netsh($"add rule name=\"{Tcp}\" dir=in action=allow protocol=TCP localport=9089,9090,9091,9093 remoteip=localsubnet profile=any")
+                            && Netsh($"add rule name=\"{Udp}\" dir=in action=allow protocol=UDP localport=9088 remoteip=localsubnet profile=any"));
+            }
+
+            /// <summary>Uninstall: one admin prompt to take the rules away again. Declining just leaves them.</summary>
+            public static void RemoveElevated()
+            {
+                try
+                {
+                    using (var p = Process.Start(new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName, "/deps firewall=remove") { UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden }))
+                        p.WaitForExit(30000);
+                }
+                catch (Win32Exception) { }
+            }
+
+            static bool Netsh(string args)
+            {
+                var exe = Path.Combine(Environment.SystemDirectory, "netsh.exe");
+                using (var p = Process.Start(new ProcessStartInfo(exe, "advfirewall firewall " + args) { UseShellExecute = false, CreateNoWindow = true }))
+                    return p.WaitForExit(20000) && p.ExitCode == 0;
+            }
         }
 
         static class WinTrust

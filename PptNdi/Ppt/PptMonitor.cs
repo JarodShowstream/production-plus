@@ -20,7 +20,7 @@ public sealed record PptSnapshot(bool Running, bool InShow, bool ShowEnded, IntP
 public sealed record NextSlideInfo(string? ImagePath, bool IsEnd, int SlideIndex);
 
 /// <summary>Polls PowerPoint over COM (no add-in needed). Raises events on its own background thread.</summary>
-public sealed class PptMonitor : IDisposable
+public sealed partial class PptMonitor : IDisposable
 {
     public event Action<PptSnapshot>? SnapshotChanged;
     public event Action<NextSlideInfo>? NextChanged;
@@ -84,6 +84,7 @@ public sealed class PptMonitor : IDisposable
     {
         while (_run)
         {
+            RunJobs();
             DoSlideMoves();
             try { Poll(); LastError = null; }
             catch (Exception ex) { LastError = ex.GetType().Name + ": " + ex.Message; Log.Write("Poll", ex); }

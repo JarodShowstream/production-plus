@@ -6,10 +6,10 @@
         Title="Captions+" Width="1400" Height="860" MinWidth="1100" MinHeight="600"
         Style="{StaticResource DarkWindow}" WindowStartupLocation="CenterScreen" Icon="Assets/captionsplus.ico">
     <Window.Resources>
-        <Style x:Key="Huge" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="FontSize" Value="20"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="Padding" Value="0,16"/><Setter Property="Foreground" Value="White"/></Style>
+        <Style x:Key="Huge" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="FontFamily" Value="Bahnschrift"/><Setter Property="FontSize" Value="22"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="Padding" Value="0,16"/><Setter Property="Foreground" Value="White"/></Style>
         <Style x:Key="Row" TargetType="Grid"><Setter Property="Margin" Value="0,0,0,10"/></Style>
         <Style x:Key="Val" TargetType="TextBlock"><Setter Property="Width" Value="64"/><Setter Property="TextAlignment" Value="Right"/><Setter Property="FontFamily" Value="Cascadia Mono, Consolas"/><Setter Property="Foreground" Value="{StaticResource Dim}"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
-        <Style x:Key="Lbl" TargetType="TextBlock" BasedOn="{StaticResource Label}"><Setter Property="Width" Value="120"/></Style>
+        <Style x:Key="Lbl" TargetType="TextBlock" BasedOn="{StaticResource Label}"><Setter Property="Width" Value="140"/></Style>
         <DrawingBrush x:Key="Checker" TileMode="Tile" Viewport="0,0,16,16" ViewportUnits="Absolute">
             <DrawingBrush.Drawing>
                 <DrawingGroup>
@@ -28,13 +28,13 @@
         <DockPanel Grid.ColumnSpan="3" Margin="0,0,0,16">
             <Image DockPanel.Dock="Left" Source="Assets/captionsplus_256.png" Width="44" Height="44" Margin="0,0,14,0" RenderOptions.BitmapScalingMode="HighQuality"/>
             <StackPanel DockPanel.Dock="Left">
-                <TextBlock Text="Captions+" Style="{StaticResource H1}" FontSize="22"/>
-                <TextBlock Text="Live automatic captions over NDI · on this PC's CPU" Foreground="{StaticResource Dim}" FontSize="12"/>
+                <TextBlock Text="Captions+" Style="{StaticResource H1}" FontSize="30"/>
+                <TextBlock Text="Live automatic captions over NDI" Foreground="{StaticResource Dim}" FontSize="12"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <th:ThemeToggle Margin="0,0,16,0" VerticalAlignment="Center"/>
+                <StackPanel Orientation="Horizontal" Margin="0,0,16,0" VerticalAlignment="Center"><th:SettingsMenu App="Captions+" Folder="CaptionsPlus"/><th:ThemeToggle/></StackPanel>
                 <Rectangle Width="59.7" Height="22" Opacity="0.55" Fill="{StaticResource Text}" Margin="0,0,18,0" VerticalAlignment="Center"><Rectangle.OpacityMask><ImageBrush ImageSource="Assets/showstream-white.png" Stretch="Uniform"/></Rectangle.OpacityMask></Rectangle>
-                <Border CornerRadius="16" Padding="14,7" Background="{StaticResource Chip}" BorderBrush="{StaticResource Line}" BorderThickness="1">
+                <Border Padding="14,7" Background="{StaticResource Chip}" BorderBrush="{StaticResource Line}" BorderThickness="1">
                     <StackPanel Orientation="Horizontal"><Ellipse x:Name="StateLight" Width="12" Height="12" Margin="0,0,8,0" Fill="{StaticResource Idle}"/><TextBlock x:Name="StateText" Text="Stopped" FontWeight="SemiBold"/></StackPanel>
                 </Border>
             </StackPanel>
@@ -43,9 +43,9 @@
         <!-- left: input, engine, words -->
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="0,0,8,0">
-                <Button x:Name="StartBtn" Content="▶  START CAPTIONS" Style="{StaticResource Huge}" Click="Start_Click" Margin="0,0,0,14" Background="#1F7A33" BorderBrush="#2BD94A"/>
+                <Button x:Name="StartBtn" Content="▶  Start captions" Style="{StaticResource Huge}" Click="Start_Click" Margin="0,0,0,14" Background="#1F7A33" BorderBrush="#2BD94A"/>
 
-                <TextBlock Text="AUDIO IN" Style="{StaticResource Section}"/>
+                <TextBlock Text="Audio in" Style="{StaticResource Section}"/>
                 <Border Style="{StaticResource CardStyle}" Padding="14">
                     <StackPanel>
                         <ComboBox x:Name="DeviceBox" SelectionChanged="Device_Changed"/>
@@ -71,41 +71,6 @@
                     </StackPanel>
                 </Border>
 
-                <TextBlock Text="ACCURACY" Style="{StaticResource Section}" Margin="0,6,0,8"/>
-                <Border Style="{StaticResource CardStyle}" Padding="14">
-                    <StackPanel>
-                        <Grid Style="{StaticResource Row}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                            <TextBlock Text="Confirm words" Style="{StaticResource Lbl}"/>
-                            <Slider x:Name="ConfirmSlider" Grid.Column="1" Minimum="1" Maximum="4" TickFrequency="1" IsSnapToTickEnabled="True" TickPlacement="BottomRight" VerticalAlignment="Center" ValueChanged="Any_Changed"/>
-                        </Grid>
-                        <TextBlock x:Name="ConfirmText" Style="{StaticResource Hint}" Margin="0,-4,0,12"/>
-                        <Grid Style="{StaticResource Row}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <TextBlock Text="Pause ends phrase" Style="{StaticResource Lbl}"/>
-                            <Slider x:Name="PauseSlider" Grid.Column="1" Minimum="0.3" Maximum="1.5" TickFrequency="0.1" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="Any_Changed"/>
-                            <TextBlock x:Name="PauseVal" Grid.Column="2" Style="{StaticResource Val}"/>
-                        </Grid>
-                        <Grid Style="{StaticResource Row}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                            <TextBlock Text="CPU cores" Style="{StaticResource Lbl}" ToolTip="More cores = quicker captions, less left for vMix"/>
-                            <Slider x:Name="ThreadSlider" Grid.Column="1" Minimum="1" Maximum="8" TickFrequency="1" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="Any_Changed"/>
-                            <TextBlock x:Name="ThreadVal" Grid.Column="2" Style="{StaticResource Val}"/>
-                        </Grid>
-                        <TextBlock x:Name="EngineStats" Style="{StaticResource Hint}" Text="Runs on the CPU at low priority, so vMix always comes first. Changes apply on the next start."/>
-                    </StackPanel>
-                </Border>
-
-                <TextBlock Text="WORDS" Style="{StaticResource Section}" Margin="0,6,0,8"/>
-                <Border Style="{StaticResource CardStyle}" Padding="14">
-                    <StackPanel>
-                        <CheckBox x:Name="TagsBox" Content="Sound tags: [APPLAUSE], [MUSIC], [LAUGHTER]" Click="Any_Changed"/>
-                        <CheckBox x:Name="CensorBox" Content="Censor swear words (f***)" Click="Any_Changed" Margin="0,8,18,4"/>
-                        <TextBlock Style="{StaticResource Hint}" Margin="0,2,0,6" Text="Common swear words are always covered. Add any extra words to censor below (comma separated; word* also catches word-ing, word-ed…)."/>
-                        <TextBox x:Name="CensorText" AcceptsReturn="True" TextWrapping="Wrap" Height="50" VerticalScrollBarVisibility="Auto" LostFocus="Any_Changed"
-                                 ToolTip="Extra words to censor, comma separated"/>
-                        <TextBlock Text="GLOSSARY · one per line: heard = written. Names, acronyms, foreign words. NDI also catches N.D.I. and N D I." Style="{StaticResource Hint}" Margin="0,12,0,6"/>
-                        <TextBox x:Name="GlossaryText" AcceptsReturn="True" Height="120" VerticalScrollBarVisibility="Auto" FontFamily="Cascadia Mono, Consolas" LostFocus="Any_Changed"/>
-                        <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" Text="Words and glossary changes apply on the next start."/>
-                    </StackPanel>
-                </Border>
             </StackPanel>
         </ScrollViewer>
 
@@ -117,9 +82,9 @@
                     <Button x:Name="SampleBtn" Content="Sample captions" Padding="12,6" Margin="0,0,6,0" Click="Sample_Click" ToolTip="Moving example captions, for styling while captions are stopped"/>
                     <Button Content="Clear" Padding="12,6" Click="Clear_Click"/>
                 </StackPanel>
-                <TextBlock x:Name="OutputText" Text="NDI OUTPUT" Style="{StaticResource Section}" Margin="0" VerticalAlignment="Center"/>
+                <TextBlock x:Name="OutputText" Text="NDI output" Style="{StaticResource Section}" Margin="0" VerticalAlignment="Center"/>
             </DockPanel>
-            <Border Grid.Row="1" CornerRadius="10" ClipToBounds="True" BorderBrush="{StaticResource Line}" BorderThickness="1" Background="{StaticResource Checker}" HorizontalAlignment="Center" VerticalAlignment="Top">
+            <Border Grid.Row="1" ClipToBounds="True" BorderBrush="{StaticResource Line}" BorderThickness="1" Background="{StaticResource Checker}" HorizontalAlignment="Center" VerticalAlignment="Top">
                 <Viewbox Stretch="Uniform"><Grid Width="1920" Height="1080"><Image x:Name="PreviewImg" Stretch="Fill"/></Grid></Viewbox>
             </Border>
 
@@ -199,6 +164,51 @@
                             <TextBlock Text="Padding" Style="{StaticResource Lbl}"/><Slider x:Name="PadSlider" Grid.Column="1" Minimum="0" Maximum="48" TickFrequency="1" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="Style_Changed"/><TextBlock x:Name="PadVal" Grid.Column="2" Style="{StaticResource Val}"/></Grid>
                         <CheckBox x:Name="FullWidthBox" Content="Full width (inside the safe margin)" Click="Style_Changed"/>
                     </StackPanel></Border></ScrollViewer>
+                </TabItem>
+                <TabItem Header="Accuracy">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
+                            <Border Style="{StaticResource CardStyle}"><StackPanel>
+                                <TextBlock Text="Getting the words right" Style="{StaticResource Section}" Margin="0,0,0,10"/>
+                        <Grid Style="{StaticResource Row}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                            <TextBlock Text="Confirm words" Style="{StaticResource Lbl}"/>
+                            <Slider x:Name="ConfirmSlider" Grid.Column="1" Minimum="1" Maximum="4" TickFrequency="1" IsSnapToTickEnabled="True" TickPlacement="BottomRight" VerticalAlignment="Center" ValueChanged="Any_Changed"/>
+                        </Grid>
+                        <TextBlock x:Name="ConfirmText" Style="{StaticResource Hint}" Margin="0,-4,0,12"/>
+                        <Grid Style="{StaticResource Row}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <TextBlock Text="Pause ends phrase" Style="{StaticResource Lbl}"/>
+                            <Slider x:Name="PauseSlider" Grid.Column="1" Minimum="0.3" Maximum="1.5" TickFrequency="0.1" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="Any_Changed"/>
+                            <TextBlock x:Name="PauseVal" Grid.Column="2" Style="{StaticResource Val}"/>
+                        </Grid>
+                            </StackPanel></Border>
+                            <Border Style="{StaticResource CardStyle}"><StackPanel>
+                                <TextBlock Text="Speed" Style="{StaticResource Section}" Margin="0,0,0,10"/>
+                        <CheckBox x:Name="GpuBox" Content="Use the graphics card (fastest)" Click="Any_Changed" Margin="0,2,0,12" ToolTip="Turn this off if vMix drops frames"/>
+                        <Grid Style="{StaticResource Row}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <TextBlock Text="CPU cores" Style="{StaticResource Lbl}" ToolTip="More cores = quicker captions, less left for vMix"/>
+                            <Slider x:Name="ThreadSlider" Grid.Column="1" Minimum="1" Maximum="8" TickFrequency="1" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="Any_Changed"/>
+                            <TextBlock x:Name="ThreadVal" Grid.Column="2" Style="{StaticResource Val}"/>
+                        </Grid>
+                        <TextBlock x:Name="EngineStats" Style="{StaticResource Hint}" Text="CPU cores count when the graphics card is off or missing. Turn the card off here if vMix drops frames. Changes apply on the next start."/>
+                            </StackPanel></Border>
+                    </StackPanel></ScrollViewer>
+                </TabItem>
+                <TabItem Header="Words">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
+                            <Border Style="{StaticResource CardStyle}"><StackPanel>
+                                <TextBlock Text="Tags and swearing" Style="{StaticResource Section}" Margin="0,0,0,10"/>
+                        <CheckBox x:Name="TagsBox" Content="Sound tags: [APPLAUSE], [MUSIC], [LAUGHTER]" Click="Any_Changed"/>
+                        <CheckBox x:Name="CensorBox" Content="Censor swear words (f***)" Click="Any_Changed" Margin="0,8,18,4"/>
+                        <TextBlock Style="{StaticResource Hint}" Margin="0,2,0,6" Text="Common swear words are always covered. Add any extra words to censor below (comma separated; word* also catches word-ing, word-ed…)."/>
+                        <TextBox x:Name="CensorText" AcceptsReturn="True" TextWrapping="Wrap" Height="50" VerticalScrollBarVisibility="Auto" LostFocus="Any_Changed"
+                                 ToolTip="Extra words to censor, comma separated"/>
+                            </StackPanel></Border>
+                            <Border Style="{StaticResource CardStyle}"><StackPanel>
+                                <TextBlock Text="Glossary" Style="{StaticResource Section}" Margin="0,0,0,10"/>
+                        <TextBlock Text="One per line, heard = written. Use it for names, acronyms and foreign words. NDI also catches N.D.I. and N D I." Style="{StaticResource Hint}" Margin="0,0,0,8"/>
+                        <TextBox x:Name="GlossaryText" AcceptsReturn="True" Height="120" VerticalScrollBarVisibility="Auto" FontFamily="Cascadia Mono, Consolas" LostFocus="Any_Changed"/>
+                        <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" Text="Words and glossary changes apply on the next start."/>
+                            </StackPanel></Border>
+                    </StackPanel></ScrollViewer>
                 </TabItem>
                 <TabItem Header="Output">
                     <ScrollViewer VerticalScrollBarVisibility="Auto"><Border Style="{StaticResource CardStyle}"><StackPanel>

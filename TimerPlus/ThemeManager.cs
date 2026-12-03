@@ -130,6 +130,9 @@ public static class ThemeManager
             if (h == IntPtr.Zero) return;
             int dark = IsLight ? 0 : 1;
             DwmSetWindowAttribute(h, 20, ref dark, sizeof(int));
+            var c = Live["Bg"];
+            int caption = c.B << 16 | c.G << 8 | c.R;       // same colour as the window (Windows 11; older versions ignore it)
+            DwmSetWindowAttribute(h, 35, ref caption, sizeof(int));
         }
         catch { }
     }

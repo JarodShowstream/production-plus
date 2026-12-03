@@ -8,7 +8,6 @@
 
     <Window.Resources>
         <Style x:Key="Badge" TargetType="Border">
-            <Setter Property="CornerRadius" Value="10"/>
             <Setter Property="Background" Value="#CC000000"/>
             <Setter Property="Padding" Value="8,2"/>
             <Setter Property="Margin" Value="6"/>
@@ -61,13 +60,13 @@
         <DockPanel Grid.ColumnSpan="3" Margin="0,0,0,14">
             <Image DockPanel.Dock="Left" Source="Assets/promptplus_256.png" Width="44" Height="44" Margin="0,0,14,0" RenderOptions.BitmapScalingMode="HighQuality"/>
             <StackPanel DockPanel.Dock="Left">
-                <TextBlock Text="Prompt+" Style="{StaticResource H1}" FontSize="22"/>
-                <TextBlock Text="Script prompter · Prompter + DSM feeds over NDI" Foreground="{StaticResource Dim}" FontSize="12"/>
+                <TextBlock Text="Prompt+" Style="{StaticResource H1}" FontSize="30"/>
+                <TextBlock Text="Script prompter with prompter and DSM feeds over NDI" Foreground="{StaticResource Dim}" FontSize="12"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <th:ThemeToggle Margin="0,0,16,0" VerticalAlignment="Center"/>
+                <StackPanel Orientation="Horizontal" Margin="0,0,16,0" VerticalAlignment="Center"><th:SettingsMenu App="Prompt+" Folder="PromptPlus"/><th:ThemeToggle/></StackPanel>
                 <Rectangle Width="59.7" Height="22" Opacity="0.55" Fill="{StaticResource Text}" Margin="0,0,18,0"><Rectangle.OpacityMask><ImageBrush ImageSource="Assets/showstream-white.png" Stretch="Uniform"/></Rectangle.OpacityMask></Rectangle>
-                <Border CornerRadius="16" Padding="14,7" Background="{StaticResource Chip}" BorderBrush="{StaticResource Line}" BorderThickness="1">
+                <Border Padding="14,7" Background="{StaticResource Chip}" BorderBrush="{StaticResource Line}" BorderThickness="1">
                     <StackPanel Orientation="Horizontal">
                         <Ellipse x:Name="NdiDot" Width="9" Height="9" Fill="{StaticResource Idle}" Margin="0,0,9,0"/>
                         <TextBlock x:Name="NdiStatus" Text="Starting…" FontWeight="SemiBold"/>
@@ -103,7 +102,7 @@
                     <TextBlock x:Name="DocInfo" DockPanel.Dock="Right" Foreground="{StaticResource Dim}"/>
                     <TextBlock x:Name="FileInfo" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
                 </DockPanel>
-                <Border x:Name="EditorHost" CornerRadius="8" BorderBrush="{StaticResource Line}" BorderThickness="1" Background="#111114" ClipToBounds="True">
+                <Border x:Name="EditorHost" BorderBrush="{StaticResource Line}" BorderThickness="1" Background="#111114" ClipToBounds="True">
             <Border.Resources><ResourceDictionary Source="Themes/AlwaysDark.xaml"/></Border.Resources>
                     <RichTextBox x:Name="Editor" Background="Transparent" Foreground="#E8E8EE" BorderThickness="0" Padding="20,16"
                                  FontFamily="Segoe UI" FontSize="18" AcceptsTab="True" SpellCheck.IsEnabled="True"
@@ -124,8 +123,8 @@
                 <Grid Margin="0,0,0,12">
                     <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
                     <StackPanel>
-                        <TextBlock x:Name="PrompterLabel" Text="PROMPTER FEED · SHOWN UNMIRRORED" Style="{StaticResource Section}"/>
-                        <Border x:Name="PrompterFrame" CornerRadius="8" BorderBrush="{StaticResource Line}" BorderThickness="1" Background="Black" ClipToBounds="True"
+                        <TextBlock x:Name="PrompterLabel" Text="Prompter feed, shown unmirrored" Style="{StaticResource Section}"/>
+                        <Border x:Name="PrompterFrame" BorderBrush="{StaticResource Line}" BorderThickness="1" Background="Black" ClipToBounds="True"
                                 MouseWheel="Preview_Wheel" Cursor="SizeNS" ToolTip="Wheel = speed (Ctrl+wheel = text size)">
                             <Grid>
                                 <Image x:Name="PrompterPreview" Stretch="Uniform" Height="156"/>
@@ -134,8 +133,8 @@
                         </Border>
                     </StackPanel>
                     <StackPanel Grid.Column="2">
-                        <TextBlock x:Name="DsmLabel" Text="DSM FEED" Style="{StaticResource Section}"/>
-                        <Border CornerRadius="8" BorderBrush="{StaticResource Line}" BorderThickness="1" Background="Black" ClipToBounds="True"
+                        <TextBlock x:Name="DsmLabel" Text="DSM feed" Style="{StaticResource Section}"/>
+                        <Border BorderBrush="{StaticResource Line}" BorderThickness="1" Background="Black" ClipToBounds="True"
                                 MouseWheel="Preview_Wheel" Cursor="SizeNS" ToolTip="Wheel = speed (Ctrl+wheel = text size)">
                             <Grid>
                                 <Image x:Name="DsmPreview" Stretch="Uniform" Height="156"/>
@@ -171,24 +170,26 @@
                         </Grid>
                         <Button x:Name="PromptModeBtn" Content="🎬  Prompt mode  (F9)" Padding="0,9" Margin="0,0,0,10" FontWeight="SemiBold" Click="PromptMode_Click"
                                 ToolTip="Full-window operator view: big live picture, mouse wheel = speed, click = run/pause"/>
-                        <Border Background="{StaticResource Deep}" CornerRadius="8" Padding="12,9">
+                        <Border Background="{StaticResource Deep}" Padding="12,9">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                <StackPanel><TextBlock Text="ELAPSED" Style="{StaticResource Section}" Margin="0,0,0,2"/><TextBlock x:Name="ElapsedVal" FontSize="20" FontWeight="SemiBold" FontFamily="Cascadia Mono, Consolas" Text="0:00"/></StackPanel>
-                                <StackPanel Grid.Column="1"><TextBlock Text="REMAINING (EST.)" Style="{StaticResource Section}" Margin="0,0,0,2"/><TextBlock x:Name="RemainVal" FontSize="20" FontWeight="SemiBold" FontFamily="Cascadia Mono, Consolas" Text="--:--"/></StackPanel>
-                                <StackPanel Grid.Column="2"><TextBlock Text="SECTION" Style="{StaticResource Section}" Margin="0,0,0,2"/><TextBlock x:Name="SectionVal" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Text="—"/></StackPanel>
+                                <StackPanel><TextBlock Text="Elapsed" Style="{StaticResource Section}" Margin="0,0,0,2"/><TextBlock x:Name="ElapsedVal" FontSize="20" FontWeight="SemiBold" FontFamily="Cascadia Mono, Consolas" Text="0:00"/></StackPanel>
+                                <StackPanel Grid.Column="1"><TextBlock Text="Time left, about" Style="{StaticResource Section}" Margin="0,0,0,2"/><TextBlock x:Name="RemainVal" FontSize="20" FontWeight="SemiBold" FontFamily="Cascadia Mono, Consolas" Text="--:--"/></StackPanel>
+                                <StackPanel Grid.Column="2"><TextBlock Text="Section" Style="{StaticResource Section}" Margin="0,0,0,2"/><TextBlock x:Name="SectionVal" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Text="—"/></StackPanel>
                             </Grid>
                         </Border>
                         <TextBlock x:Name="VoiceLine" Style="{StaticResource Hint}" Margin="2,8,0,0" Visibility="Collapsed"/>
                         <TextBlock Style="{StaticResource Hint}" Margin="2,8,0,0"
-                                   Text="Space play/pause · ↑ ↓ speed · ← → nudge · PgUp/PgDn section · Home top · + − size · Esc leaves the editor · wheel over a preview = speed"/>
+                                   Text="Space play/pause, ↑ ↓ speed, ← → nudge, PgUp/PgDn section, Home top, + − size, Esc leaves the editor, wheel over a preview = speed"/>
                     </StackPanel>
                 </Border>
 
                 <TabControl x:Name="Tabs">
                     <TabItem Header="Look">
+                        <StackPanel>
                         <Border Style="{StaticResource CardStyle}">
                             <StackPanel>
+                                <TextBlock Text="Text" Style="{StaticResource Section}" Margin="0,0,0,10"/>
                                 <Grid Style="{StaticResource Row}"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                     <TextBlock Text="Font" Style="{StaticResource Label}"/>
                                     <ComboBox x:Name="FontBox" Grid.Column="1" SelectionChanged="Style_Changed">
@@ -205,6 +206,11 @@
                                     <Slider x:Name="ReadLineSlider" Grid.Column="1" Minimum="0.1" Maximum="0.6" SmallChange="0.01" VerticalAlignment="Center" ValueChanged="Style_Changed"/>
                                     <TextBlock x:Name="ReadLineVal" Grid.Column="2" Style="{StaticResource ValueLabel}"/>
                                 </Grid>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="Colours" Style="{StaticResource Section}" Margin="0,0,0,10"/>
                                 <Grid Style="{StaticResource Row}"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition/><ColumnDefinition Width="130"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                     <TextBlock Text="Text" Style="{StaticResource Label}"/>
                                     <c:ColorPicker x:Name="TextColorPick" Grid.Column="1" ColorChanged="Style_Changed"/>
@@ -224,15 +230,23 @@
                                 <TextBlock Style="{StaticResource Hint}" Text="Both feeds share one layout, so lines break in exactly the same places. Cues are dimmed and never listened for: anything after &gt;, after a / at the start of a word, or inside ( ) or [ ]. The countdown runs when you press Play from the top."/>
                             </StackPanel>
                         </Border>
+                        </StackPanel>
                     </TabItem>
 
                     <TabItem Header="Prompter">
+                        <StackPanel>
                         <Border Style="{StaticResource CardStyle}">
                             <StackPanel>
+                                <TextBlock Text="Feed" Style="{StaticResource Section}" Margin="0,0,0,10"/>
                                 <Grid Style="{StaticResource Row}"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                     <CheckBox x:Name="PrompterOn" Content="Send" VerticalAlignment="Center" Checked="Output_Changed" Unchecked="Output_Changed"/>
                                     <TextBox x:Name="PrompterName" Grid.Column="1" TextChanged="Output_Changed" ToolTip="NDI source name"/>
                                 </Grid>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="Mirror and margins" Style="{StaticResource Section}" Margin="0,0,0,10"/>
                                 <Grid Style="{StaticResource Row}">
                                     <StackPanel Orientation="Horizontal">
                                         <CheckBox x:Name="FlipH" Content="Mirror horizontally ⇋" Margin="0,0,24,0" Checked="Prompter_Changed" Unchecked="Prompter_Changed"/>
@@ -247,15 +261,23 @@
                                 <TextBlock Style="{StaticResource Hint}" Text="Side margins keep the text inside the part of the glass the presenter can see. The DSM feed ignores them and scales the same lines up to its full width."/>
                             </StackPanel>
                         </Border>
+                        </StackPanel>
                     </TabItem>
 
                     <TabItem Header="DSM">
+                        <StackPanel>
                         <Border Style="{StaticResource CardStyle}">
                             <StackPanel>
+                                <TextBlock Text="Feed" Style="{StaticResource Section}" Margin="0,0,0,10"/>
                                 <Grid Style="{StaticResource Row}"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                     <CheckBox x:Name="DsmOn" Content="Send" VerticalAlignment="Center" Checked="Output_Changed" Unchecked="Output_Changed"/>
                                     <TextBox x:Name="DsmName" Grid.Column="1" TextChanged="Output_Changed" ToolTip="NDI source name"/>
                                 </Grid>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="Layout" Style="{StaticResource Section}" Margin="0,0,0,10"/>
                                 <Grid Style="{StaticResource Row}"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                     <TextBlock Text="Text size" Style="{StaticResource Label}"/>
                                     <Slider x:Name="DsmTextSlider" Grid.Column="1" Minimum="0.6" Maximum="2.5" SmallChange="0.05" LargeChange="0.1" VerticalAlignment="Center" ValueChanged="Style_Changed"/>
@@ -270,11 +292,14 @@
                                 <TextBlock x:Name="DsmScaleInfo" Style="{StaticResource Hint}"/>
                             </StackPanel>
                         </Border>
+                        </StackPanel>
                     </TabItem>
 
-                    <TabItem Header="Voice follow">
+                    <TabItem Header="Voice">
+                        <StackPanel>
                         <Border Style="{StaticResource CardStyle}">
                             <StackPanel>
+                                <TextBlock Text="Listen to the presenter" Style="{StaticResource Section}" Margin="0,0,0,10"/>
                                 <CheckBox x:Name="VoiceOn" Content="Follow the presenter's voice (auto prompt)" Margin="0,0,0,12" Checked="Voice_Changed" Unchecked="Voice_Changed"/>
                                 <Grid Style="{StaticResource Row}"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                     <TextBlock Text="Mode" Style="{StaticResource Label}"/>
@@ -288,6 +313,11 @@
                                     <ComboBox x:Name="VoiceSource" Grid.Column="1" DisplayMemberPath="Name" SelectionChanged="Voice_Changed" DropDownOpened="VoiceSource_Opened"/>
                                     <Button Grid.Column="2" Content="⟳" Margin="6,0,0,0" Padding="10,4" Click="VoiceRefresh_Click" ToolTip="Look for NDI sources and inputs again"/>
                                 </Grid>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="Tuning" Style="{StaticResource Section}" Margin="0,0,0,10"/>
                                 <Grid Style="{StaticResource Row}"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                     <TextBlock Text="Match accuracy" Style="{StaticResource Label}"/>
                                     <Slider x:Name="VoiceMatch" Grid.Column="1" Minimum="50" Maximum="100" SmallChange="5" VerticalAlignment="Center" ValueChanged="Voice_Changed"/>
@@ -307,30 +337,44 @@
                                     <ProgressBar x:Name="VoiceMeter" DockPanel.Dock="Right" Width="120" Height="6" Maximum="1" Foreground="{StaticResource Live}" Margin="12,0,0,0"/>
                                     <TextBlock x:Name="VoiceStatus" Style="{StaticResource Hint}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
                                 </DockPanel>
-                                <TextBlock Style="{StaticResource Hint}" Text="Pick the presenter's mic: an NDI source from any machine, or a local input. Words mode uses offline Whisper speech-to-text: the text only moves when what's said matches the script at the chosen accuracy, and it follows the presenter if they skip ahead or go back. Cues and section titles are ignored. Moving the text by hand re-syncs it."/>
+                                <TextBlock Style="{StaticResource Hint}" Text="The text moves only when what's said matches the script, and follows the presenter if they skip ahead or go back. Cues and section titles are ignored. Moving the text by hand re-syncs it."/>
                             </StackPanel>
                         </Border>
+                        </StackPanel>
                     </TabItem>
 
-                    <TabItem Header="Output &amp; remote">
+                    <TabItem Header="Output">
+                        <StackPanel>
                         <Border Style="{StaticResource CardStyle}">
                             <StackPanel>
+                                <TextBlock Text="NDI format" Style="{StaticResource Section}" Margin="0,0,0,10"/>
                                 <Grid Style="{StaticResource Row}"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition/><ColumnDefinition Width="20"/><ColumnDefinition Width="90"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                     <TextBlock Text="Resolution" Style="{StaticResource Label}"/>
                                     <ComboBox x:Name="ResBox" Grid.Column="1" SelectionChanged="Output_Changed"/>
                                     <TextBlock Grid.Column="3" Text="Frame rate" Style="{StaticResource Label}"/>
                                     <ComboBox x:Name="FpsBox" Grid.Column="4" SelectionChanged="Output_Changed"/>
                                 </Grid>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="Apply changes" Style="{StaticResource Section}" Margin="0,0,0,10"/>
                                 <Grid Style="{StaticResource Row}"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition Width="100"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                     <TextBlock Text="Web remote port" Style="{StaticResource Label}"/>
                                     <TextBox x:Name="PortBox" Grid.Column="1" TextChanged="Output_Changed"/>
-                                    <Button x:Name="ApplyBtn" Grid.Column="2" Content="Apply &amp; restart feeds" HorizontalAlignment="Right" Padding="14,7" Click="Apply_Click" IsEnabled="False"/>
+                                    <Button x:Name="ApplyBtn" Grid.Column="2" Content="Apply and restart feeds" HorizontalAlignment="Right" Padding="14,7" Click="Apply_Click" IsEnabled="False"/>
                                 </Grid>
-                                <Border Background="{StaticResource Deep}" CornerRadius="10" Padding="12" Margin="0,4,0,0">
+                            </StackPanel>
+                        </Border>
+                        </StackPanel>
+                    </TabItem>
+
+                    <TabItem Header="Web remote">
+                                <Border Style="{StaticResource CardStyle}">
                                     <Grid>
                                         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                         <StackPanel>
-                                            <TextBlock Text="WEB REMOTE · ANY PHONE, TABLET OR PC" Style="{StaticResource Section}"/>
+                                            <TextBlock Text="Any phone, tablet or PC on this network" Style="{StaticResource Section}"/>
                                             <TextBlock x:Name="RemoteUrl" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8" TextWrapping="Wrap"/>
                                             <StackPanel Orientation="Horizontal">
                                                 <ComboBox x:Name="RemoteIp" Width="150" SelectionChanged="RemoteIp_Changed"/>
@@ -342,8 +386,6 @@
                                         <Image x:Name="QrImage" Grid.Column="1" Width="112" Height="112" RenderOptions.BitmapScalingMode="NearestNeighbor" ToolTip="Scan with a phone camera"/>
                                     </Grid>
                                 </Border>
-                            </StackPanel>
-                        </Border>
                     </TabItem>
                 </TabControl>
                 <TextBlock x:Name="ErrorText" Foreground="{StaticResource Warn}" TextWrapping="Wrap" Margin="2,6,0,0"/>
@@ -374,7 +416,7 @@
                                 ToolTip="Drag to set the prompter side margins"
                                 MouseLeftButtonDown="PmMargin_Down" MouseMove="PmMargin_Move" MouseLeftButtonUp="PmMargin_Up"/>
                     </Canvas>
-                    <Border x:Name="PmMarginLabel" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18" Padding="14,6" CornerRadius="14"
+                    <Border x:Name="PmMarginLabel" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18" Padding="14,6"
                             Background="#E6121215" Visibility="Collapsed" IsHitTestVisible="False">
                         <TextBlock x:Name="PmMarginText" FontWeight="SemiBold" FontSize="15"/>
                     </Border>
@@ -385,9 +427,9 @@
                     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                         <Image Source="Assets/promptplus_256.png" Width="30" Height="30" Margin="0,0,10,0" RenderOptions.BitmapScalingMode="HighQuality"/>
                         <TextBlock Text="Prompt mode" FontSize="16" FontWeight="SemiBold" Margin="0,0,24,0"/>
-                        <Border CornerRadius="8" Background="#26262C" Padding="10,2" Margin="0,0,14,0" ToolTip="Speed step: ↓ / wheel down = faster, ↑ / wheel up = slower">
+                        <Border Background="#26262C" Padding="10,2" Margin="0,0,14,0" ToolTip="Speed step: ↓ / wheel down = faster, ↑ / wheel up = slower">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="SPEED " Foreground="{StaticResource Dim}" FontSize="11" VerticalAlignment="Center"/>
+                                <TextBlock Text="Speed " Foreground="{StaticResource Dim}" FontSize="11" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="PmStep" FontSize="22" FontWeight="Bold" FontFamily="Cascadia Mono, Consolas"/>
                             </StackPanel>
                         </Border>
@@ -400,9 +442,9 @@
                         <Button Content="Exit  Esc" Padding="12,6" Click="PmExit_Click" Focusable="False"/>
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <TextBlock Text="ELAPSED " Foreground="{StaticResource Dim}" FontSize="11" VerticalAlignment="Center"/>
+                        <TextBlock Text="Elapsed " Foreground="{StaticResource Dim}" FontSize="11" VerticalAlignment="Center"/>
                         <TextBlock x:Name="PmElapsed" FontSize="18" FontWeight="SemiBold" FontFamily="Cascadia Mono, Consolas" Margin="0,0,20,0"/>
-                        <TextBlock Text="LEFT " Foreground="{StaticResource Dim}" FontSize="11" VerticalAlignment="Center"/>
+                        <TextBlock Text="Left " Foreground="{StaticResource Dim}" FontSize="11" VerticalAlignment="Center"/>
                         <TextBlock x:Name="PmRemain" FontSize="18" FontWeight="SemiBold" FontFamily="Cascadia Mono, Consolas" Margin="0,0,20,0"/>
                         <TextBlock x:Name="PmSection" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" MaxWidth="360" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
@@ -425,7 +467,7 @@
                     <DockPanel>
                         <TextBlock x:Name="PmVoice" DockPanel.Dock="Right" Foreground="{StaticResource Dim}" TextTrimming="CharacterEllipsis" MaxWidth="560"/>
                         <TextBlock Foreground="{StaticResource Dim}" TextTrimming="CharacterEllipsis"
-                                   Text="F9 edit/prompt · Space run/stop · ↓↑ or wheel = speed step · R rewind · F fast-forward (hold) · I reverse · PgUp/PgDn screen · Ctrl+PgUp/PgDn section · Ctrl+P pause · drag = move · Esc exit"/>
+                                   Text="F9 edit/prompt, Space run/stop, ↓↑ or wheel = speed step, R rewind, F fast-forward (hold), I reverse, PgUp/PgDn screen, Ctrl+PgUp/PgDn section, Ctrl+P pause, drag = move, Esc exit"/>
                     </DockPanel>
                 </StackPanel>
             </Border>
@@ -433,7 +475,7 @@
 
         <!-- Find bar (Ctrl+F), over both the editor and prompt mode -->
         <Border x:Name="FindBar" Grid.RowSpan="2" Grid.ColumnSpan="3" Panel.ZIndex="50" HorizontalAlignment="Right" VerticalAlignment="Top"
-                Margin="0,52,24,0" Padding="10,8" CornerRadius="10" Background="#F0202026" BorderBrush="{StaticResource Line}" BorderThickness="1" Visibility="Collapsed">
+                Margin="0,52,24,0" Padding="10,8" Background="#F0202026" BorderBrush="{StaticResource Line}" BorderThickness="1" Visibility="Collapsed">
             <Border.Resources><ResourceDictionary Source="Themes/AlwaysDark.xaml"/></Border.Resources>
             <StackPanel Orientation="Horizontal">
                 <TextBlock Text="Find" Foreground="{StaticResource Dim}" VerticalAlignment="Center" Margin="2,0,10,0"/>

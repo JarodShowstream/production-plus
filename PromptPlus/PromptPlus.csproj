@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -36,6 +36,11 @@
     <Resource Include="Assets\showstream-white.png" />
     <Resource Include="Assets\promptplus.ico" />
     <None Include="Models\ggml-base.en.bin" Condition="Exists('Models\ggml-base.en.bin')" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\SettingsMenu.cs" Link="SettingsMenu.cs" />
+    <Compile Include="..\Shared\FeedMeter.cs" Link="FeedMeter.cs" />
   </ItemGroup>
 
 </Project>

@@ -21,7 +21,7 @@ public partial class MainWindow : Window
     TimeSpan _cpu0; readonly Stopwatch _cpuClock = Stopwatch.StartNew(); double _cpuPct;
 
     static readonly (string name, int w, int h, int fps)[] Formats =
-        { ("1080p · 30 fps", 1920, 1080, 30), ("1080p · 60 fps", 1920, 1080, 60), ("720p · 30 fps", 1280, 720, 30), ("720p · 60 fps", 1280, 720, 60), ("4K UHD · 30 fps", 3840, 2160, 30) };
+        { ("1080p, 30 fps", 1920, 1080, 30), ("1080p, 60 fps", 1920, 1080, 60), ("720p, 30 fps", 1280, 720, 30), ("720p, 60 fps", 1280, 720, 60), ("4K UHD, 30 fps", 3840, 2160, 30) };
 
     public MainWindow()
     {
@@ -46,7 +46,7 @@ public partial class MainWindow : Window
 
         AdvBox.IsChecked = _s.Advanced;
         GateSlider.Value = _s.Advanced && _s.Speakers.Count > 0 ? _s.Speakers[0].GateDb : _s.SimpleGateDb;
-        ConfirmSlider.Value = _s.Confirm; PauseSlider.Value = _s.PauseSec; ThreadSlider.Value = _s.Threads;
+        ConfirmSlider.Value = _s.Confirm; PauseSlider.Value = _s.PauseSec; ThreadSlider.Value = _s.Threads; GpuBox.IsChecked = _s.Gpu;
         TagsBox.IsChecked = _s.SoundTags; CensorBox.IsChecked = _s.Censor; CensorText.Text = _s.CensorWords; GlossaryText.Text = _s.Glossary;
         (_s.Mode == "popon" ? PopBox : RollBox).IsChecked = true;
         LinesSlider.Value = _s.Lines; CharsSlider.Value = _s.MaxChars; MarginSlider.Value = _s.MarginPct; HoldSlider.Value = _s.HoldSec;
@@ -125,7 +125,7 @@ public partial class MainWindow : Window
             del.Click += (_, _) => { _s.Speakers.Remove(sp); BuildRows(); Changed(); };
             Grid.SetColumn(ch, 1); Grid.SetColumn(name, 2); Grid.SetColumn(col, 3); Grid.SetColumn(meter, 4); Grid.SetColumn(del, 5);
             g.Children.Add(on); g.Children.Add(ch); g.Children.Add(name); g.Children.Add(col); g.Children.Add(meter); g.Children.Add(del);
-            var border = new Border { Child = g, CornerRadius = new CornerRadius(6), Padding = new Thickness(4, 2, 4, 2) };
+            var border = new Border { Child = g, Padding = new Thickness(4, 2, 4, 2) };
             SpeakerList.Children.Add(border);
             _rows.Add((sp, meter, border));
         }
@@ -147,7 +147,7 @@ public partial class MainWindow : Window
         _s.Advanced = AdvBox.IsChecked == true;
         _s.SimpleChannel = Math.Max(0, ChanBox.SelectedIndex);
         _s.SimpleGateDb = GateSlider.Value; foreach (var sp in _s.Speakers) sp.GateDb = GateSlider.Value;
-        _s.Confirm = (int)ConfirmSlider.Value; _s.PauseSec = Math.Round(PauseSlider.Value, 1); _s.Threads = (int)ThreadSlider.Value;
+        _s.Confirm = (int)ConfirmSlider.Value; _s.PauseSec = Math.Round(PauseSlider.Value, 1); _s.Threads = (int)ThreadSlider.Value; _s.Gpu = GpuBox.IsChecked == true;
         _s.SoundTags = TagsBox.IsChecked == true; _s.Censor = CensorBox.IsChecked == true; _s.CensorWords = CensorText.Text; _s.Glossary = GlossaryText.Text;
         _s.Save();
         _output.Configure(_s, Session.SourcesFor(_s));
@@ -184,9 +184,9 @@ public partial class MainWindow : Window
         GateVal.Text = $"{GateSlider.Value:0} dB";
         ConfirmText.Text = (int)ConfirmSlider.Value switch
         {
-            1 => "Fastest: a word appears once two readings agree on it (about 1 s behind speech).",
-            2 => "Balanced: three readings must agree (about 1.5–2 s behind speech).",
-            3 => "Careful: four readings must agree (about 2–3 s behind speech).",
+            1 => "Fastest: a word appears once two readings agree on it (usually 1–1.5 s behind speech).",
+            2 => "Balanced: three readings must agree (usually 1.5–2 s behind speech).",
+            3 => "Careful: four readings must agree (usually 2–3 s behind speech).",
             _ => "Most accurate, least CPU: each phrase appears when the speaker pauses.",
         };
         PauseVal.Text = $"{PauseSlider.Value:0.0} s"; ThreadVal.Text = $"{ThreadSlider.Value:0}";
@@ -211,7 +211,7 @@ public partial class MainWindow : Window
             _output.Board.Clear();
             _output.Configure(cfg, Session.SourcesFor(cfg));
             _session = await Session.Start(cfg, _output.Board, () => MultiInput.FromDevice(cfg.Device), st => Dispatcher.BeginInvoke(() => StateText.Text = st));
-            StartBtn.Content = "■  STOP CAPTIONS"; StartBtn.Background = new SolidColorBrush(Color.FromRgb(0x7A, 0x18, 0x18)); StartBtn.BorderBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0x45, 0x3A));
+            StartBtn.Content = "■  Stop captions"; StartBtn.Background = new SolidColorBrush(Color.FromRgb(0x7A, 0x18, 0x18)); StartBtn.BorderBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0x45, 0x3A));
             StateText.Text = "Captioning"; StateLight.Fill = (Brush)FindResource("Live");
             if (_session.Input.Channels > 0) DeviceInfo.Text = _session.Input.Description;
         }
@@ -222,7 +222,7 @@ public partial class MainWindow : Window
     void Stop()
     {
         _session?.Dispose(); _session = null;
-        StartBtn.Content = "▶  START CAPTIONS"; StartBtn.Background = new SolidColorBrush(Color.FromRgb(0x1F, 0x7A, 0x33)); StartBtn.BorderBrush = new SolidColorBrush(Color.FromRgb(0x2B, 0xD9, 0x4A));
+        StartBtn.Content = "▶  Start captions"; StartBtn.Background = new SolidColorBrush(Color.FromRgb(0x1F, 0x7A, 0x33)); StartBtn.BorderBrush = new SolidColorBrush(Color.FromRgb(0x2B, 0xD9, 0x4A));
         StateText.Text = "Stopped"; StateLight.Fill = (Brush)FindResource("Idle");
         if (StatusText.Text.StartsWith("Changes to audio")) StatusText.Text = "";
     }
@@ -288,9 +288,9 @@ public partial class MainWindow : Window
             _cpuPct = (now - _cpu0).TotalSeconds / _cpuClock.Elapsed.TotalSeconds / Environment.ProcessorCount * 100;
             _cpu0 = now; _cpuClock.Restart();
             var (name, rx, frames) = _output.Status();
-            OutputText.Text = $"NDI OUTPUT · {name} · {(rx == 0 ? "no receivers" : rx == 1 ? "1 receiver" : rx + " receivers")}" + (_output.Error.Length > 0 ? " · " + _output.Error : "");
+            OutputText.Text = $"NDI output, {name}, {(rx == 0 ? "no receivers" : rx == 1 ? "1 receiver" : rx + " receivers")}" + (_output.Error.Length > 0 ? ", " + _output.Error : "");
             StatsText.Text = cap == null ? $"CPU {_cpuPct:0.0}%" :
-                $"CPU {_cpuPct:0.0}% · captions {cap.LastLatency:0.0}s behind the audio read · speech engine at {(cap.AudioSec > 0 ? cap.DecodeSec / cap.AudioSec * 100 : 0):0}% of real time · render {_output.RenderMs:0} ms";
+                $"CPU {_cpuPct:0.0}%, captions {cap.LastLatency:0.0}s behind the audio read, speech engine on the {(cap.OnGpu ? "graphics card" : "CPU")} at {(cap.AudioSec > 0 ? cap.DecodeSec / cap.AudioSec * 100 : 0):0}% of real time, render {_output.RenderMs:0} ms";
         }
     }
 }

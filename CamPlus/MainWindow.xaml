@@ -15,7 +15,6 @@
             <Setter Property="FontSize" Value="12.5"/>
         </Style>
         <Style x:Key="Badge" TargetType="Border">
-            <Setter Property="CornerRadius" Value="10"/>
             <Setter Property="Background" Value="{StaticResource Ctl}"/>
             <Setter Property="Padding" Value="9,3"/>
         </Style>
@@ -37,13 +36,13 @@
         <DockPanel Grid.ColumnSpan="3" Margin="0,0,0,16">
             <Image DockPanel.Dock="Left" Source="Assets/placeholderplus_256.png" Width="44" Height="44" Margin="0,0,14,0" RenderOptions.BitmapScalingMode="HighQuality"/>
             <StackPanel DockPanel.Dock="Left">
-                <TextBlock Text="Placeholder+" Style="{StaticResource H1}" FontSize="22"/>
-                <TextBlock Text="Low-bandwidth NDI placeholders &amp; test signal" Foreground="{StaticResource Dim}" FontSize="12"/>
+                <TextBlock Text="Placeholder+" Style="{StaticResource H1}" FontSize="30"/>
+                <TextBlock Text="Low-bandwidth NDI placeholders and test signal" Foreground="{StaticResource Dim}" FontSize="12"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-            <th:ThemeToggle Margin="0,0,16,0" VerticalAlignment="Center"/>
+            <StackPanel Orientation="Horizontal" Margin="0,0,16,0" VerticalAlignment="Center"><th:SettingsMenu App="Placeholder+" Folder="PlaceholderPlus"/><th:ThemeToggle/></StackPanel>
             <Rectangle Width="59.7" Height="22" Opacity="0.55" Fill="{StaticResource Text}" Margin="0,0,18,0" VerticalAlignment="Center"><Rectangle.OpacityMask><ImageBrush ImageSource="Assets/showstream-white.png" Stretch="Uniform"/></Rectangle.OpacityMask></Rectangle>
-            <Border VerticalAlignment="Center" CornerRadius="16" Padding="14,7"
+            <Border VerticalAlignment="Center" Padding="14,7"
                     Background="{StaticResource Chip}" BorderBrush="{StaticResource Line}" BorderThickness="1">
                 <StackPanel Orientation="Horizontal">
                     <Ellipse x:Name="NdiDot" Width="9" Height="9" Fill="{StaticResource Idle}" Margin="0,0,9,0"/>
@@ -56,7 +55,7 @@
         <!-- cameras -->
         <DockPanel Grid.Row="1" Grid.Column="0">
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                <TextBlock Text="CAMERAS" Style="{StaticResource Section}" VerticalAlignment="Center" Margin="0"/>
+                <TextBlock Text="Cameras" Style="{StaticResource Section}" VerticalAlignment="Center" Margin="0"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <TextBlock Text="Count" Style="{StaticResource Label}" Margin="0,0,10,0" VerticalAlignment="Center"/>
                     <ComboBox x:Name="CamCount" Width="70" SelectionChanged="Any_Changed"/>
@@ -77,10 +76,10 @@
         <!-- right: test signal + format -->
         <ScrollViewer Grid.Row="1" Grid.Column="2" VerticalScrollBarVisibility="Auto">
             <StackPanel>
-                <TextBlock Text="TEST SIGNAL" Style="{StaticResource Section}" Margin="0,4,0,8"/>
+                <TextBlock Text="Test signal" Style="{StaticResource Section}" Margin="0,4,0,8"/>
                 <Border Style="{StaticResource CardStyle}" Padding="14">
                     <StackPanel>
-                        <Border CornerRadius="8" ClipToBounds="True" BorderBrush="{StaticResource Line}" BorderThickness="1">
+                        <Border ClipToBounds="True" BorderBrush="{StaticResource Line}" BorderThickness="1">
                             <Image x:Name="TestPreview" Stretch="Uniform"/>
                         </Border>
                         <DockPanel Margin="0,12,0,0">
@@ -99,15 +98,15 @@
                             <TextBox x:Name="TestName" Grid.Column="1" VerticalAlignment="Center" TextChanged="Any_Changed"/>
                             <TextBlock Grid.Row="2" Text="Motion" Style="{StaticResource Label}"/>
                             <ComboBox x:Name="TestMotion" Grid.Row="2" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="Any_Changed">
-                                <ComboBoxItem Tag="low" Content="Low bandwidth · 1 frame/s"/>
-                                <ComboBoxItem Tag="full" Content="Full frame rate · smooth motion"/>
+                                <ComboBoxItem Tag="low" Content="Low bandwidth, 1 frame/s"/>
+                                <ComboBoxItem Tag="full" Content="Full frame rate, smooth motion"/>
                             </ComboBox>
                             <TextBlock Grid.Row="1" Text="Pattern" Style="{StaticResource Label}"/>
                             <ComboBox x:Name="TestPattern" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="Any_Changed">
                                 <ComboBoxItem Tag="smpte" Content="SMPTE HD colour bars"/>
                                 <ComboBoxItem Tag="ramp" Content="Greyscale ramp &amp; steps"/>
                                 <ComboBoxItem Tag="black" Content="Black with clock"/>
-                                <ComboBoxItem x:Name="PhilItem" Tag="phil" Content="PHIL dance loop · with music"/>
+                                <ComboBoxItem x:Name="PhilItem" Tag="phil" Content="PHIL dance loop, with music"/>
                             </ComboBox>
                             <CheckBox x:Name="ToneOn" Grid.Row="4" Grid.ColumnSpan="2" Content="Line-up tone" VerticalAlignment="Center" Checked="Any_Changed" Unchecked="Any_Changed"/>
                             <TextBlock Grid.Row="5" Text="Frequency" Style="{StaticResource Label}"/>
@@ -124,7 +123,7 @@
                         </Grid>
                         <TextBlock x:Name="TestHint" Style="{StaticResource Hint}" Margin="0,8,0,0" TextWrapping="Wrap"
                                    Text="Low bandwidth updates the clock once a second; switch to full frame rate only when you need to check motion or lip-sync. Tone level uses the NDI reference: −20 dBFS = +4 dBu."/>
-                        <TextBlock Text="SAVE AS A VIDEO FILE" Style="{StaticResource Section}" Margin="0,16,0,8"/>
+                        <TextBlock Text="Save as a video file" Style="{StaticResource Section}" Margin="0,16,0,8"/>
                         <UniformGrid Columns="2">
                             <Button x:Name="SavePhilBtn" Content="PHIL loop (.mp4)…" Margin="0,0,4,0" Padding="0,8" Click="SavePhil_Click"/>
                             <Button x:Name="SaveBarsBtn" Content="Bars &amp; tone (.mp4)…" Margin="4,0,0,0" Padding="0,8" Click="SaveBars_Click"/>
@@ -134,14 +133,14 @@
                     </StackPanel>
                 </Border>
 
-                <TextBlock Text="FORMAT" Style="{StaticResource Section}" Margin="0,18,0,8"/>
+                <TextBlock Text="Format" Style="{StaticResource Section}" Margin="0,18,0,8"/>
                 <Border Style="{StaticResource CardStyle}" Padding="14">
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="110"/><ColumnDefinition/></Grid.ColumnDefinitions>
                         <Grid.RowDefinitions><RowDefinition Height="42"/><RowDefinition Height="42"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                         <TextBlock Text="Resolution" Style="{StaticResource Label}"/>
                         <ComboBox x:Name="ResBox" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="Any_Changed">
-                            <ComboBoxItem Tag="1280x720" Content="1280 × 720 (HD) · lowest bandwidth"/>
+                            <ComboBoxItem Tag="1280x720" Content="1280 × 720 (HD), lowest bandwidth"/>
                             <ComboBoxItem Tag="1920x1080" Content="1920 × 1080 (Full HD)"/>
                             <ComboBoxItem Tag="3840x2160" Content="3840 × 2160 (UHD)"/>
                         </ComboBox>

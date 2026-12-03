@@ -13,6 +13,7 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        Showstream.Theming.SettingsFile.WaitForOld(e.Args);
         Showstream.Theming.ThemeManager.Init(this);
         // PPT+.exe --test-follow <file.wav> <script.txt> <out.txt> : Whisper recognition + script matching on a recording (real time)
         if (e.Args.Length >= 4 && e.Args[0] == "--test-follow")
@@ -101,6 +102,8 @@ public partial class App : Application
             return;
         }
 
+        int sd = Array.IndexOf(e.Args, "--settings-dir");
+        if (sd >= 0 && sd + 1 < e.Args.Length) { Settings.OverrideDir = e.Args[sd + 1]; Showstream.Theming.SettingsFile.Override = Path.Combine(e.Args[sd + 1], "settings.json"); }
         _mutex = new Mutex(true, @"Local\PptNdiPresenter.SingleInstance", out bool first);
         if (!first)
         {

@@ -66,7 +66,8 @@ public sealed class Settings
     public static readonly string[] FpsOptions = { "24", "25", "29.97", "30", "50", "59.94", "60" };
     public static readonly string[] ResOptions = { "1280x720", "1920x1080", "3840x2160" };
 
-    public static string Dir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PromptPlus");
+    public static string? OverrideDir;
+    public static string Dir => OverrideDir ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PromptPlus");
     private static string FilePath => Path.Combine(Dir, "settings.json");
 
     public static Settings Load()

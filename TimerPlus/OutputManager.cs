@@ -73,9 +73,9 @@ public sealed class OutputManager : IDisposable
             string fmt = $"{s.Width}x{s.Height}@{s.FrameRateN}/{s.FrameRateD}";
             foreach (var kind in _outputs.Keys.ToList())
             {
-                var cfg = s.Clock(kind);
+                var cfg = s.Find(kind);
                 var o = _outputs[kind];
-                if (!cfg.Enabled || o.Sender.Sender.Name != cfg.NdiName.Trim() || (string)o.Sender.Tag! != fmt)
+                if (cfg is not { Enabled: true } || o.Sender.Sender.Name != cfg.NdiName.Trim() || (string)o.Sender.Tag! != fmt)
                 {
                     o.Sender.Dispose();
                     _outputs.Remove(kind);
@@ -85,7 +85,7 @@ public sealed class OutputManager : IDisposable
             {
                 if (_outputs.ContainsKey(cfg.Kind)) continue;
                 string name = cfg.NdiName.Trim();
-                if (name.Length == 0) name = cfg.NdiName = "Timer+ " + ClockKind.Title(cfg.Kind);
+                if (name.Length == 0) name = cfg.NdiName = "Timer+ " + cfg.Display;
                 try
                 {
                     var snd = new NdiStillSender(name, s.FrameRateN, s.FrameRateD, TimeSpan.FromSeconds(2), alpha: true) { Tag = fmt };

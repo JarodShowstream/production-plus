@@ -13,7 +13,9 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        Showstream.Theming.SettingsFile.WaitForOld(e.Args);
         Showstream.Theming.ThemeManager.Init(this);
+        Showstream.Ndi.FeedMeter.StillApp = true;      // sends only when the picture changes
         // hidden diagnostic: TimerPlus.exe --grab "NDI NAME" out.png [seconds]
         if (e.Args.Length >= 3 && e.Args[0] == "--grab")
         {
@@ -24,6 +26,13 @@ public partial class App : Application
             Shutdown();
             return;
         }
+        // hidden diagnostic: TimerPlus.exe --test out.txt  (the counting rules, and converting older settings)
+        if (e.Args.Length >= 2 && e.Args[0] == "--test")
+        {
+            File.WriteAllText(e.Args[1], SelfTest.Run());
+            Shutdown();
+            return;
+        }
         // hidden diagnostic: TimerPlus.exe --bench out.txt  (render timings per edge style)
         if (e.Args.Length >= 2 && e.Args[0] == "--bench")
         {
@@ -31,7 +40,7 @@ public partial class App : Application
             foreach (var mode in new[] { "off", "shadow", "glow" })
             {
                 var s = new Settings { Shadow = mode };
-                foreach (var k in ClockKind.All) s.Clock(k);
+                s.Tidy();
                 var eng = new ClockEngine(s);
                 var r = new ClockRenderer(s);
                 foreach (var kind in new[] { ClockKind.Timer, ClockKind.Production })
@@ -46,7 +55,7 @@ public partial class App : Application
                 foreach (var amt in new[] { 0, 15, 40, 70, 100 })
                 {
                     var gs = new Settings { Shadow = "glow", ShadowSize = amt, Width = 960, Height = 540 };
-                    foreach (var k in ClockKind.All) gs.Clock(k);
+                    gs.Tidy();
                     var gr = new ClockRenderer(gs);
                     gr.Render(new ClockEngine(gs).Face(ClockKind.Timer, 0));
                     var bmp = System.Windows.Media.Imaging.BitmapSource.Create(960, 540, 96, 96, System.Windows.Media.PixelFormats.Bgra32, null, gr.Buffer, 960 * 4);
@@ -86,7 +95,7 @@ public partial class App : Application
             return;
         }
         int si = Array.IndexOf(e.Args, "--settings");
-        if (si >= 0 && si + 1 < e.Args.Length) Settings.OverridePath = e.Args[si + 1];
+        if (si >= 0 && si + 1 < e.Args.Length) Settings.OverridePath = Showstream.Theming.SettingsFile.Override = e.Args[si + 1];
         _mutex = new Mutex(true, @"Local\TimerPlus.SingleInstance", out bool first);
         if (!first)
         {

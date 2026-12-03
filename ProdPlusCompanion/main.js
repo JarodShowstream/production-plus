@@ -218,6 +218,20 @@ class ProductionPlus {
 		this.blink = false
 		this.blinkTimer = null
 		this.timer = null // last Timer+ state message
+		this.custom = [] // the timers added in Timer+: { id, name, mode }. Kept while Timer+ is off, so the lists don't empty
+	}
+
+	/** One added timer's live state, or undefined. */
+	customState(id) {
+		return this.timer && (this.timer.timers || []).find((c) => c.id === id)
+	}
+
+	/** The timers were added to, removed or renamed in Timer+: offer them by name everywhere. */
+	setCustom(timers) {
+		const list = (timers || []).map(({ id, name, mode }) => ({ id, name, mode }))
+		if (JSON.stringify(list) === JSON.stringify(this.custom)) return
+		this.custom = list
+		this.defineAll()
 	}
 
 	log(level, message) {
@@ -247,7 +261,7 @@ class ProductionPlus {
 		this.config = config || {}
 		if (label && label !== this.label) {
 			this.label = label
-			this.ipc.send('setPresetDefinitions', { presets: require('./presets.js')(C, this.label) })
+			this.ipc.send('setPresetDefinitions', { presets: require('./presets.js')(C, this.label, this.custom) })
 		}
 		this.connectAll()
 	}
@@ -303,7 +317,14 @@ class ProductionPlus {
 	onAppMessage(key, m) {
 		if (key === 'timer' && m.t === 'timer') {
 			this.timer = m
+			this.setCustom(m.timers)
 			const t = m.timer
+			const custom = {}
+			for (const c of m.timers || []) {
+				custom[`custom_${c.id}`] = c.text
+				custom[`custom_${c.id}_name`] = c.name
+				custom[`custom_${c.id}_state`] = c.running ? 'running' : 'stopped'
+			}
 			this.setVars({
 				timer: t.text,
 				timer_state: t.state,
@@ -315,6 +336,7 @@ class ProductionPlus {
 				totime: m.totime.text,
 				totime_target: m.totime.target,
 				tod: m.tod.text,
+				...custom,
 			})
 			this.checkFeedbacks()
 		} else if ((key === 'ppt' || key === 'prompt') && m.t === 'state') {
@@ -353,6 +375,11 @@ class ProductionPlus {
 			['prompt_speed', 'Prompt+: speed'],
 			['prompt_section', 'Prompt+: section'],
 			['prompt_connected', 'Prompt+ connected (yes/no)'],
+			...this.custom.flatMap((c) => [
+				[`custom_${c.id}`, `Custom timer ${c.name}: display`],
+				[`custom_${c.id}_name`, `Custom timer ${c.name}: name`],
+				[`custom_${c.id}_state`, `Custom timer ${c.name}: running / stopped`],
+			]),
 		]
 	}
 
@@ -366,17 +393,29 @@ class ProductionPlus {
 		if (newValues.length) this.ipc.send('setVariableValues', { newValues })
 	}
 
+	/** Every clock with an NDI output. */
+	clockChoices() {
+		return [
+			{ id: 'timer', label: 'Speaker timer' },
+			{ id: 'production', label: 'Production clock' },
+			{ id: 'tod', label: 'Time of day' },
+			...(this.custom.length ? this.custom : [{ id: 'totime', name: 'Countdown to time' }, { id: 'countup', name: 'Count up' }]).map((c) => ({ id: c.id, label: c.name })),
+		]
+	}
+
+	/** A list of the added timers, of some modes only if given. */
+	customOption(...modes) {
+		const choices = this.custom.filter((c) => !modes.length || modes.includes(c.mode)).map((c) => ({ id: c.id, label: c.name }))
+		if (!choices.length) choices.push({ id: '', label: this.custom.length ? 'No such timer in Timer+ yet' : 'Open Timer+ to see its timers' })
+		return { type: 'dropdown', id: 'timer', label: 'Timer', default: choices[0].id, choices }
+	}
+
 	// -------------------------------------------------------------------------------- actions
 	actionDefs() {
 		const minutes = (id, label, def) => ({ type: 'textinput', id, label, default: def, useVariables: true, tooltip: 'Minutes (5), mm:ss (2:30), h:mm:ss (1:00:00) or seconds (90s)' })
 		const onOff = { type: 'dropdown', id: 'on', label: 'Turn', default: 'toggle', choices: [{ id: 'on', label: 'On' }, { id: 'off', label: 'Off' }, { id: 'toggle', label: 'Toggle' }] }
-		const kinds = [
-			{ id: 'timer', label: 'Timer' },
-			{ id: 'totime', label: 'Countdown to time' },
-			{ id: 'tod', label: 'Time of day' },
-			{ id: 'countup', label: 'Count up' },
-			{ id: 'production', label: 'Production clock' },
-		]
+		const kinds = this.clockChoices()
+		const custom = (o, cmd, extra) => this.links.timer.send({ t: 'custom', id: o.timer, cmd, ...(extra || {}) })
 		const dir = { type: 'dropdown', id: 'dir', label: 'Direction', default: '1', choices: [{ id: '1', label: 'Next / forward' }, { id: '-1', label: 'Previous / back' }] }
 		const T = (cmd, extra) => async () => this.links.timer.send({ t: 'timer', cmd, ...(extra || {}) })
 		return {
@@ -392,6 +431,45 @@ class ProductionPlus {
 				name: 'Timer+: Add / remove time',
 				options: [{ type: 'textinput', id: 'time', label: 'Time (use - to remove, e.g. -1 or -0:30)', default: '1', useVariables: true }],
 				cb: async (o, parse) => this.links.timer.send({ t: 'timer', cmd: 'adjust', time: await parse(o.time) }),
+			},
+			custom_control: {
+				name: 'Timer+ custom timer: Start, pause, reset, stop',
+				options: [
+					this.customOption('down', 'up'),
+					{
+						type: 'dropdown',
+						id: 'cmd',
+						label: 'Do',
+						default: 'toggle',
+						choices: [
+							{ id: 'toggle', label: 'Start / pause' },
+							{ id: 'start', label: 'Start' },
+							{ id: 'pause', label: 'Pause' },
+							{ id: 'reset', label: 'Reset (keeps running)' },
+							{ id: 'stop', label: 'Stop (back to the set time)' },
+						],
+					},
+				],
+				cb: async (o) => custom(o, o.cmd),
+			},
+			custom_set: {
+				name: 'Timer+ custom timer: Set time',
+				description: 'For a count-up timer this is the goal its colours work towards.',
+				options: [this.customOption('down', 'up'), minutes('time', 'Time', '5'), { type: 'checkbox', id: 'start', label: 'Start it too', default: false }],
+				cb: async (o, parse) => {
+					custom(o, 'set', { time: await parse(o.time) })
+					if (o.start) custom(o, 'start')
+				},
+			},
+			custom_adjust: {
+				name: 'Timer+ custom timer: Add / remove time',
+				options: [this.customOption('down', 'up'), { type: 'textinput', id: 'time', label: 'Time (use - to remove, e.g. -1 or -0:30)', default: '1', useVariables: true }],
+				cb: async (o, parse) => custom(o, 'adjust', { time: await parse(o.time) }),
+			},
+			custom_target: {
+				name: 'Timer+ custom timer: Set the time of day it counts to',
+				options: [this.customOption('totime'), { type: 'textinput', id: 'time', label: 'Time of day (19:30 or 7:30 PM)', default: '19:30', useVariables: true }],
+				cb: async (o, parse) => custom(o, 'target', { time: await parse(o.time) }),
 			},
 			countup_control: {
 				name: 'Timer+: Count up',
@@ -530,6 +608,23 @@ class ProductionPlus {
 					return !!s && s.level === fb.options.level
 				},
 			},
+			custom_colour: {
+				type: 'advanced',
+				name: 'Timer+ custom timer: Its live colour',
+				description: 'The button text takes the colour the timer has in Timer+, flashing over time included.',
+				options: [this.customOption()],
+				cb: (fb) => {
+					const c = this.customState(fb.options.timer)
+					return c ? { bgcolor: C.black, color: parseInt(c.color.slice(1), 16) } : { bgcolor: C.grey, color: C.dim }
+				},
+			},
+			custom_running: {
+				type: 'boolean',
+				name: 'Timer+ custom timer: Is running',
+				defaultStyle: { bgcolor: C.green, color: C.white },
+				options: [this.customOption('down', 'up')],
+				cb: (fb) => !!(this.customState(fb.options.timer) || {}).running,
+			},
 			countup_running: { type: 'boolean', name: 'Timer+: Count up is running', defaultStyle: { bgcolor: C.green, color: C.white }, options: [], cb: () => !!(this.timer && this.timer.countup.running) },
 			clock_output: {
 				type: 'boolean',
@@ -541,13 +636,7 @@ class ProductionPlus {
 						id: 'kind',
 						label: 'Clock',
 						default: 'tod',
-						choices: [
-							{ id: 'timer', label: 'Timer' },
-							{ id: 'totime', label: 'Countdown to time' },
-							{ id: 'tod', label: 'Time of day' },
-							{ id: 'countup', label: 'Count up' },
-							{ id: 'production', label: 'Production clock' },
-						],
+						choices: this.clockChoices(),
 					},
 				],
 				cb: (fb) => !!(this.timer && this.timer.enabled && this.timer.enabled[fb.options.kind]),
@@ -622,10 +711,10 @@ class ProductionPlus {
 		const defs = this.variableDefs()
 		this.ipc.send('setVariableDefinitions', {
 			variables: defs.map(([id, name]) => ({ id, name })),
-			newValues: defs.map(([id]) => ({ id, value: '' })),
+			newValues: defs.map(([id]) => ({ id, value: this.vars[id] ?? '' })),
 		})
-		for (const [id] of defs) this.vars[id] = ''
-		this.ipc.send('setPresetDefinitions', { presets: require('./presets.js')(C, this.label) })
+		this.vars = Object.fromEntries(defs.map(([id]) => [id, this.vars[id] ?? '']))
+		this.ipc.send('setPresetDefinitions', { presets: require('./presets.js')(C, this.label, this.custom) })
 	}
 }
 

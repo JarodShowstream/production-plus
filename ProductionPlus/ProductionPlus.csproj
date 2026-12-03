@@ -4,6 +4,7 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <PlatformTarget>x64</PlatformTarget>
@@ -18,9 +19,32 @@
     <Company>Showstream</Company>
   </PropertyGroup>
 
+  <!-- Windows Forms is only for the tray icon and the monitor list; keep its names out of the WPF code -->
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
   <ItemGroup>
     <Resource Include="Assets\*.png" />
     <Resource Include="Assets\prodplus.ico" />
+    <Resource Include="Assets\sentryplus.ico" />
+  </ItemGroup>
+
+  <!-- the PHIL videos behind "How it works", rendered by tools/phil/explainers.py -->
+  <ItemGroup>
+    <None Include="Videos\*.mp4" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- also as a file, for the Sentry+ shortcut. Not a Content item: WPF then stops finding the embedded one -->
+  <Target Name="ShortcutIcon" AfterTargets="Publish">
+    <Copy SourceFiles="Assets\sentryplus.ico" DestinationFolder="$(PublishDir)" />
+  </Target>
+
+  <ItemGroup>
+    <Compile Include="..\Shared\SettingsMenu.cs" Link="SettingsMenu.cs" />
+    <Compile Include="..\Shared\FeedMeter.cs" Link="FeedMeter.cs" />
   </ItemGroup>
 
 </Project>

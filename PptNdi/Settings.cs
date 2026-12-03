@@ -58,7 +58,10 @@ public sealed class Settings
         _ => (60, 1),
     };
 
-    private static string FilePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PptNdi", "settings.json");
+    /// <summary>--settings-dir (tests): keeps a test copy away from the real settings.</summary>
+    public static string? OverrideDir;
+    public static string Dir => OverrideDir ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "PptNdi");
+    private static string FilePath => Path.Combine(Dir, "settings.json");
 
     public static Settings Load()
     {

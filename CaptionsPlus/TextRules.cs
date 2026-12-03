@@ -18,7 +18,6 @@ public sealed class TextRules
     readonly bool _tags, _censor;
     readonly List<(string[] keys, string joined, string written)> _gloss = new();
     readonly List<(string stem, bool prefix)> _bad = new();
-    public int LongestEntry { get; } = 1;
 
     public TextRules(Settings s)
     {
@@ -32,7 +31,6 @@ public sealed class TextRules
             var keys = heard.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Key).Where(k => k.Length > 0).ToArray();
             if (keys.Length == 0) continue;
             _gloss.Add((keys, string.Concat(keys), written));
-            LongestEntry = Math.Max(LongestEntry, Math.Max(keys.Length, string.Concat(keys).Length <= 6 ? string.Concat(keys).Length : 1));
         }
         _gloss.Sort((a, b) => b.keys.Length.CompareTo(a.keys.Length));
         foreach (var w in (DefaultCensor + "," + s.CensorWords).Split(new[] { ',', '\n', ';' }, StringSplitOptions.RemoveEmptyEntries))
@@ -102,31 +100,39 @@ public sealed class TextRules
     }
 
     /// <summary>
-    /// Glossary and censor over raw[from..]. Returns the caption words for raw words before <paramref name="limit"/>
-    /// and how many raw words that used. Words at the end are held back (unless final) so a glossary entry that
-    /// isn't complete yet can still match on the next pass.
+    /// Glossary and censor over raw[from..]. Returns the caption words and how many raw words that used. Words at the
+    /// end are held back (unless final) only while they could still be the start of a glossary entry.
     /// </summary>
     public (List<Word> words, int used) Apply(IReadOnlyList<Word> raw, int from, bool final)
     {
         var outp = new List<Word>();
-        int limit = final ? raw.Count : Math.Max(from, raw.Count - (LongestEntry - 1));
         int i = from;
-        while (i < limit)
+        while (i < raw.Count)
         {
+            if (!final && MayGrow(raw, i)) break;
             if (raw[i].IsTag) { outp.Add(raw[i]); i++; continue; }
             bool hit = false;
             foreach (var (keys, joined, written) in _gloss)
             {
                 // as separate words ("smith field" -> "Smithfield")
-                if (Match(raw, i, keys, out int n1) && (final || i + n1 <= limit)) { outp.Add(Keep(written, raw[i + n1 - 1].Text)); i += n1; hit = true; break; }
+                if (Match(raw, i, keys, out int n1)) { outp.Add(Keep(written, raw[i + n1 - 1].Text)); i += n1; hit = true; break; }
                 // spelled out ("N D I", "N. D. I.") -> one entry
-                if (joined.Length <= 6 && Spelled(raw, i, joined, out int n2) && (final || i + n2 <= limit)) { outp.Add(Keep(written, raw[i + n2 - 1].Text)); i += n2; hit = true; break; }
+                if (joined.Length <= 6 && Spelled(raw, i, joined, out int n2)) { outp.Add(Keep(written, raw[i + n2 - 1].Text)); i += n2; hit = true; break; }
             }
             if (hit) continue;
             outp.Add(new Word(Mask(raw[i].Text)));
             i++;
         }
         return (outp, i);
+    }
+
+    /// <summary>True if everything from raw[i] on is the unfinished start of a glossary entry.</summary>
+    bool MayGrow(IReadOnlyList<Word> raw, int i)
+    {
+        var rest = raw.Skip(i).Select(w => w.IsTag ? "[" : Key(w.Text)).ToArray();
+        var all = string.Concat(rest);
+        return _gloss.Any(g => rest.Length < g.keys.Length && g.keys.Take(rest.Length).SequenceEqual(rest)
+            || g.joined.Length <= 6 && all.Length < g.joined.Length && g.joined.StartsWith(all, StringComparison.Ordinal));
     }
 
     static bool Match(IReadOnlyList<Word> raw, int i, string[] keys, out int n)

@@ -26,7 +26,8 @@ public sealed class Settings
     };
 
     // engine
-    public int Confirm { get; set; } = 2;            // 1 fastest … 3 most passes; 4 = only at the end of each phrase
+    public int Confirm { get; set; } = 1;            // 1 fastest … 3 most passes; 4 = only at the end of each phrase
+    public bool Gpu { get; set; } = true;           // off = CPU only, if vMix needs the whole graphics card
     public int Threads { get; set; } = 3;
     public double PauseSec { get; set; } = 0.6;     // silence that ends a phrase
 
@@ -76,7 +77,9 @@ public sealed class Settings
     public int Height { get; set; } = 1080;
     public int Fps { get; set; } = 30;
 
-    static string FilePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CaptionsPlus", "settings.json");
+    public static string? OverrideDir;
+    public static string Dir => OverrideDir ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CaptionsPlus");
+    static string FilePath => Path.Combine(Dir, "settings.json");
     static readonly JsonSerializerOptions Opts = new() { WriteIndented = true };
     public static Settings Load()
     {

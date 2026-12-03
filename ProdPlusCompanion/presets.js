@@ -1,8 +1,8 @@
 'use strict'
 // Button presets for the Production+ module (drag them onto any page in Companion).
-// Exported as (colours, connection label) -> array, so variables point at this connection.
+// Exported as (colours, connection label, custom timers) -> array, so variables point at this connection.
 
-module.exports = function presets(C, label) {
+module.exports = function presets(C, label, custom = []) {
 	const L = label || 'prodplus'
 	const v = (name) => `$(${L}:${name})`
 	const list = []
@@ -35,10 +35,8 @@ module.exports = function presets(C, label) {
 
 	// ---- other clocks (their NDI outputs are off until switched on)
 	const kinds = [
-		['timer', 'Timer'],
-		['totime', 'To time'],
+		['timer', 'Speaker'],
 		['tod', 'Time of day'],
-		['countup', 'Count up'],
 		['production', 'Prod clock'],
 	]
 	for (const [kind, name] of kinds)
@@ -47,6 +45,27 @@ module.exports = function presets(C, label) {
 	btn(clocks, 'Count up reset', 'Count up\\nReset', [['countup_control', { cmd: 'reset' }]])
 	btn(clocks, 'Countdown to time display', `${v('totime_target')}\\n${v('totime')}`, [])
 	btn(clocks, 'Time of day', v('tod'), [], { size: '14' })
+
+	// ---- the timers added in Timer+, one set of buttons each
+	for (const { id, name, mode } of custom) {
+		const cat = `Timer+ custom: ${name}`
+		const look = [['custom_colour', { timer: id }]]
+		const live = `${v(`custom_${id}_name`)}\\n${v(`custom_${id}`)}`
+		if (mode === 'totime') {
+			btn(cat, 'Display', live, [], { feedbacks: look })
+			btn(cat, 'Count to 19:30', `${name}\\nto 19:30`, [['custom_target', { timer: id, time: '19:30' }]])
+		} else {
+			const run = (cmd) => [['custom_control', { timer: id, cmd }]]
+			btn(cat, 'Display (press to start / pause)', live, run('toggle'), { feedbacks: look })
+			btn(cat, 'Start', `${name}\\nStart`, run('start'), { bgcolor: rgbNum(0, 102, 51) })
+			btn(cat, 'Pause', `${name}\\nPause`, run('pause'), { bgcolor: C.yellow, color: C.black })
+			btn(cat, 'Stop', `${name}\\nStop`, run('stop'), { bgcolor: C.brightRed })
+			btn(cat, 'Reset', `${name}\\nReset`, run('reset'))
+			for (const m of mode === 'down' ? [1, 5, 10, 15, 30] : []) btn(cat, `Set ${m} min`, `${name}\\n${m}`, [['custom_set', { timer: id, time: String(m), start: false }]])
+			for (const m of [1, 5, -1, -5]) btn(cat, `${m > 0 ? 'Add' : 'Remove'} ${Math.abs(m)} min`, `${name}\\n${m > 0 ? '+' : ''}${m}`, [['custom_adjust', { timer: id, time: String(m) }]])
+		}
+		btn(cat, 'NDI output on/off', `${name}\\nNDI`, [['clock_output', { kind: id, on: 'toggle' }]], { size: '14', feedbacks: [['clock_output', { kind: id }, { bgcolor: C.orange, color: C.black }]] })
+	}
 
 	// ---- PPT+
 	const ppt = 'PPT+'

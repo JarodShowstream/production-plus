@@ -10,7 +10,7 @@
         <Style x:Key="Huge" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="FontSize" Value="20"/><Setter Property="FontWeight" Value="Bold"/><Setter Property="Padding" Value="0,16"/></Style>
         <Style x:Key="Toggle" TargetType="ToggleButton"><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="0,10"/><Setter Property="Margin" Value="0,0,6,0"/><Setter Property="Foreground" Value="{StaticResource Text}"/>
             <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
-                <Border x:Name="b" CornerRadius="8" Background="{StaticResource Ctl}" BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="{TemplateBinding Padding}">
+                <Border x:Name="b" Background="{StaticResource Ctl}" BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="{TemplateBinding Padding}">
                     <ContentPresenter HorizontalAlignment="Center"/></Border>
                 <ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource Accent}"/></Trigger></ControlTemplate.Triggers>
             </ControlTemplate></Setter.Value></Setter></Style>
@@ -23,13 +23,13 @@
         <DockPanel Grid.ColumnSpan="3" Margin="0,0,0,16">
             <Image DockPanel.Dock="Left" Source="Assets/interpretplus_256.png" Width="44" Height="44" Margin="0,0,14,0" RenderOptions.BitmapScalingMode="HighQuality"/>
             <StackPanel DockPanel.Dock="Left">
-                <TextBlock Text="Interpret+" Style="{StaticResource H1}" FontSize="22"/>
+                <TextBlock Text="Interpret+" Style="{StaticResource H1}" FontSize="30"/>
                 <TextBlock Text="English ⇄ French interpretation with live passthrough" Foreground="{StaticResource Dim}" FontSize="12"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <th:ThemeToggle Margin="0,0,16,0" VerticalAlignment="Center"/>
+                <StackPanel Orientation="Horizontal" Margin="0,0,16,0" VerticalAlignment="Center"><th:SettingsMenu App="Interpret+" Folder="InterpretPlus"/><th:ThemeToggle/></StackPanel>
                 <Rectangle Width="59.7" Height="22" Opacity="0.55" Fill="{StaticResource Text}" Margin="0,0,18,0"><Rectangle.OpacityMask><ImageBrush ImageSource="Assets/showstream-white.png" Stretch="Uniform"/></Rectangle.OpacityMask></Rectangle>
-                <Border CornerRadius="16" Padding="14,7" Background="{StaticResource Chip}" BorderBrush="{StaticResource Line}" BorderThickness="1">
+                <Border Padding="14,7" Background="{StaticResource Chip}" BorderBrush="{StaticResource Line}" BorderThickness="1">
                     <StackPanel Orientation="Horizontal"><Ellipse x:Name="EngineLight" Style="{StaticResource Light}"/><TextBlock x:Name="EngineText" Text="Stopped" FontWeight="SemiBold"/></StackPanel>
                 </Border>
             </StackPanel>
@@ -37,11 +37,127 @@
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
             <StackPanel>
-                <Button x:Name="StartBtn" Content="▶  START" Style="{StaticResource Huge}" Click="Start_Click" Margin="0,0,0,12" Background="#1F7A33" BorderBrush="#2BD94A"/>
+                <Button x:Name="StartBtn" Content="▶  Start" Style="{StaticResource Huge}" Click="Start_Click" Margin="0,0,0,12" Background="#1F7A33" BorderBrush="#2BD94A"/>
 
-                <TextBlock Text="ZOOM" Style="{StaticResource Section}"/>
-                <Border Style="{StaticResource CardStyle}" Padding="14" Margin="0,0,0,12">
+                        <Border x:Name="SetupPanel" Background="{StaticResource Deep}" BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="12" Margin="0,0,0,12" Visibility="Collapsed">
+                            <StackPanel>
+                                <DockPanel>
+                                    <Button x:Name="SetupBtn" DockPanel.Dock="Right" Content="Install local engine" Style="{StaticResource AccentButton}" Padding="14,7" Click="Setup_Click"/>
+                                    <TextBlock Text="Local engine not installed" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <TextBlock x:Name="SetupText" Style="{StaticResource Hint}" Margin="0,8,0,0"
+                                           Text="One-time download of about 5 GB (speech recognition, translation and voices) into this Windows account. Takes 10–30 minutes; Interpret+ can stay open. Needs about 7 GB free."/>
+                                <ProgressBar x:Name="SetupBar" Height="6" Margin="0,8,0,0" Maximum="5" Foreground="{StaticResource Accent}" Visibility="Collapsed"/>
+                            </StackPanel>
+                        </Border>
+                <TextBlock Text="Floor" Style="{StaticResource Section}" Margin="0,0,0,8"/>
+                <Border Style="{StaticResource CardStyle}" Padding="14">
                     <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <RadioButton x:Name="SrcFile" Content="Recording" GroupName="src" Margin="0,0,18,0" Foreground="{StaticResource Text}" Checked="Any_Changed"/>
+                            <RadioButton x:Name="SrcDevice" Content="Input device" GroupName="src" Foreground="{StaticResource Text}" Checked="Any_Changed"/>
+                        </StackPanel>
+                        <DockPanel x:Name="FileRow" Margin="0,0,0,8">
+                            <Button DockPanel.Dock="Right" Content="Browse…" Padding="12,6" Margin="8,0,0,0" Click="Browse_Click"/>
+                            <TextBox x:Name="FileBox" VerticalAlignment="Center" IsReadOnly="True"/>
+                        </DockPanel>
+                        <CheckBox x:Name="LoopBox" Content="Loop the recording" Margin="0,0,0,8" Checked="Any_Changed" Unchecked="Any_Changed"/>
+                        <ComboBox x:Name="InBox" Margin="0,0,0,8" SelectionChanged="Any_Changed"/>
+                        <ProgressBar x:Name="FloorMeterBar" Style="{StaticResource MeterBar}"/>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Text="Channels" Style="{StaticResource Section}" Margin="0,6,0,8"/>
+                <Border Style="{StaticResource CardStyle}" Padding="14">
+                    <StackPanel>
+                        <DockPanel>
+                            <ToggleButton x:Name="MuteEn" DockPanel.Dock="Right" Content="Mute" Width="90" Style="{StaticResource Toggle}" Checked="Mute_Changed" Unchecked="Mute_Changed"/>
+                            <Ellipse x:Name="EnLight" Style="{StaticResource Light}"/>
+                            <TextBlock Text="EN" FontSize="20" FontWeight="Bold" Width="44"/>
+                            <ComboBox x:Name="OutEnBox" Margin="0,0,10,0" SelectionChanged="Any_Changed"/>
+                        </DockPanel>
+                        <ProgressBar x:Name="EnMeter" Style="{StaticResource MeterBar}"/>
+                        <TextBlock Text="English live, French spoken in English" Style="{StaticResource Hint}" Margin="0,4,0,14"/>
+                        <DockPanel>
+                            <ToggleButton x:Name="MuteFr" DockPanel.Dock="Right" Content="Mute" Width="90" Style="{StaticResource Toggle}" Checked="Mute_Changed" Unchecked="Mute_Changed"/>
+                            <Ellipse x:Name="FrLight" Style="{StaticResource Light}"/>
+                            <TextBlock Text="FR" FontSize="20" FontWeight="Bold" Width="44"/>
+                            <ComboBox x:Name="OutFrBox" Margin="0,0,10,0" SelectionChanged="Any_Changed"/>
+                        </DockPanel>
+                        <ProgressBar x:Name="FrMeter" Style="{StaticResource MeterBar}"/>
+                        <TextBlock Text="French live, English spoken in French" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Text="Solo, in your headphones" Style="{StaticResource Section}" Margin="0,6,0,8"/>
+                <Border Style="{StaticResource CardStyle}" Padding="14">
+                    <StackPanel>
+                        <UniformGrid Columns="3" Margin="0,0,-6,10">
+                            <ToggleButton x:Name="SoloFloor" Content="Floor" Style="{StaticResource Toggle}" Click="Solo_Click"/>
+                            <ToggleButton x:Name="SoloEn" Content="EN" Style="{StaticResource Toggle}" Click="Solo_Click" IsChecked="True"/>
+                            <ToggleButton x:Name="SoloFr" Content="FR" Style="{StaticResource Toggle}" Click="Solo_Click"/>
+                        </UniformGrid>
+                        <ComboBox x:Name="OutSoloBox" SelectionChanged="Any_Changed"/>
+                        <CheckBox x:Name="SplitBox" Content="L/R split: floor left, soloed channel right" Margin="0,10,0,0" Click="Solo_Click"/>
+                        <ProgressBar x:Name="SoloL" Style="{StaticResource MeterBar}"/>
+                        <ProgressBar x:Name="SoloR" Style="{StaticResource MeterBar}" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </Border>
+
+            </StackPanel>
+        </ScrollViewer>
+
+        <TabControl Grid.Row="1" Grid.Column="2">
+            <TabItem Header="Transcript">
+        <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Content="Export TXT" Padding="12,6" Margin="0,0,6,0" Click="ExportTxt_Click"/>
+                    <Button Content="Export SRT" Padding="12,6" Margin="0,0,6,0" Click="ExportSrt_Click"/>
+                    <Button Content="Clear" Padding="12,6" Click="Clear_Click"/>
+                </StackPanel>
+                <TextBlock Text="Live transcript" Style="{StaticResource Section}" Margin="0" VerticalAlignment="Center"/>
+            </DockPanel>
+            <Border BorderBrush="{StaticResource Line}" BorderThickness="1" Background="{StaticResource Deep}">
+                <ListView x:Name="TranscriptList" Background="Transparent" BorderThickness="0" Foreground="{StaticResource Text}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListView.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="4,6">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="80"/><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding TimeText}" FontFamily="Cascadia Mono, Consolas" Foreground="{StaticResource Dim}" FontSize="12"/>
+                                    <Border Background="{Binding LangBrush}" Padding="6,1" HorizontalAlignment="Left" Margin="0,4,0,0"><TextBlock Text="{Binding LangText}" Foreground="White" FontWeight="Bold" FontSize="11"/></Border>
+                                </StackPanel>
+                                <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" FontSize="15"/>
+                                <TextBlock Grid.Column="3" Text="{Binding Translation}" TextWrapping="Wrap" FontSize="15" Foreground="{StaticResource SoftText}"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+            </Border>
+        </DockPanel>
+            </TabItem>
+            <TabItem Header="Glossary and presets">
+            <Border Style="{StaticResource CardStyle}">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <TextBlock Text="Show preset" Style="{StaticResource Section}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                        <Button DockPanel.Dock="Right" Content="Delete" Padding="10,4" Margin="6,0,0,0" Click="PresetDelete_Click"/>
+                        <Button DockPanel.Dock="Right" Content="Save" Padding="10,4" Margin="6,0,0,0" Click="PresetSave_Click" ToolTip="Saves the glossary, lookahead and meeting under this name, for every laptop"/>
+                        <Button DockPanel.Dock="Right" Content="Load" Padding="10,4" Margin="6,0,0,0" Click="PresetLoad_Click"/>
+                        <ComboBox x:Name="PresetBox" IsEditable="True" ToolTip="Pick a client preset, or type a new name and Save" DropDownOpened="PresetBox_Opened"/>
+                    </DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="Glossary" Style="{StaticResource Section}" Margin="0,12,0,4"/>
+                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,0,0,8" Text="One per line, heard = written. Fixes names and terms in the transcript and the translation."/>
+                    <TextBox x:Name="GlossaryBox" AcceptsReturn="True" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" TextChanged="Any_Changed" FontFamily="Cascadia Mono, Consolas"/>
+                </DockPanel>
+            </Border>
+            </TabItem>
+            <TabItem Header="Zoom">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
+                        <Border Style="{StaticResource CardStyle}">
+                    <StackPanel>
+                        <TextBlock Text="Zoom meeting" Style="{StaticResource Section}" Margin="0,0,0,10"/>
                         <DockPanel>
                             <Button x:Name="SignInBtn" DockPanel.Dock="Right" Content="Sign in with Zoom" Padding="14,6" Click="SignIn_Click"/>
                             <Ellipse x:Name="SignInLight" Style="{StaticResource Light}"/>
@@ -63,79 +179,17 @@
                         </Expander>
                     </StackPanel>
                 </Border>
-
-                <TextBlock Text="FLOOR" Style="{StaticResource Section}"/>
-                <Border Style="{StaticResource CardStyle}" Padding="14">
+                </StackPanel></ScrollViewer>
+            </TabItem>
+            <TabItem Header="Engine">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
+                        <Border Style="{StaticResource CardStyle}">
                     <StackPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                            <RadioButton x:Name="SrcFile" Content="Recording" GroupName="src" Margin="0,0,18,0" Foreground="{StaticResource Text}" Checked="Any_Changed"/>
-                            <RadioButton x:Name="SrcDevice" Content="Input device" GroupName="src" Foreground="{StaticResource Text}" Checked="Any_Changed"/>
-                        </StackPanel>
-                        <DockPanel x:Name="FileRow" Margin="0,0,0,8">
-                            <Button DockPanel.Dock="Right" Content="Browse…" Padding="12,6" Margin="8,0,0,0" Click="Browse_Click"/>
-                            <TextBox x:Name="FileBox" VerticalAlignment="Center" IsReadOnly="True"/>
-                        </DockPanel>
-                        <CheckBox x:Name="LoopBox" Content="Loop the recording" Margin="0,0,0,8" Checked="Any_Changed" Unchecked="Any_Changed"/>
-                        <ComboBox x:Name="InBox" Margin="0,0,0,8" SelectionChanged="Any_Changed"/>
-                        <ProgressBar x:Name="FloorMeterBar" Style="{StaticResource MeterBar}"/>
-                    </StackPanel>
-                </Border>
-
-                <TextBlock Text="CHANNELS" Style="{StaticResource Section}" Margin="0,6,0,8"/>
-                <Border Style="{StaticResource CardStyle}" Padding="14">
-                    <StackPanel>
-                        <DockPanel>
-                            <ToggleButton x:Name="MuteEn" DockPanel.Dock="Right" Content="MUTE" Width="90" Style="{StaticResource Toggle}" Checked="Mute_Changed" Unchecked="Mute_Changed"/>
-                            <Ellipse x:Name="EnLight" Style="{StaticResource Light}"/>
-                            <TextBlock Text="EN" FontSize="20" FontWeight="Bold" Width="44"/>
-                            <ComboBox x:Name="OutEnBox" Margin="0,0,10,0" SelectionChanged="Any_Changed"/>
-                        </DockPanel>
-                        <ProgressBar x:Name="EnMeter" Style="{StaticResource MeterBar}"/>
-                        <TextBlock Text="English live · French spoken in English" Style="{StaticResource Hint}" Margin="0,4,0,14"/>
-                        <DockPanel>
-                            <ToggleButton x:Name="MuteFr" DockPanel.Dock="Right" Content="MUTE" Width="90" Style="{StaticResource Toggle}" Checked="Mute_Changed" Unchecked="Mute_Changed"/>
-                            <Ellipse x:Name="FrLight" Style="{StaticResource Light}"/>
-                            <TextBlock Text="FR" FontSize="20" FontWeight="Bold" Width="44"/>
-                            <ComboBox x:Name="OutFrBox" Margin="0,0,10,0" SelectionChanged="Any_Changed"/>
-                        </DockPanel>
-                        <ProgressBar x:Name="FrMeter" Style="{StaticResource MeterBar}"/>
-                        <TextBlock Text="French live · English spoken in French" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
-                    </StackPanel>
-                </Border>
-
-                <TextBlock Text="SOLO (HEADPHONES)" Style="{StaticResource Section}" Margin="0,6,0,8"/>
-                <Border Style="{StaticResource CardStyle}" Padding="14">
-                    <StackPanel>
-                        <UniformGrid Columns="3" Margin="0,0,-6,10">
-                            <ToggleButton x:Name="SoloFloor" Content="FLOOR" Style="{StaticResource Toggle}" Click="Solo_Click"/>
-                            <ToggleButton x:Name="SoloEn" Content="EN" Style="{StaticResource Toggle}" Click="Solo_Click" IsChecked="True"/>
-                            <ToggleButton x:Name="SoloFr" Content="FR" Style="{StaticResource Toggle}" Click="Solo_Click"/>
-                        </UniformGrid>
-                        <ComboBox x:Name="OutSoloBox" SelectionChanged="Any_Changed"/>
-                        <CheckBox x:Name="SplitBox" Content="L/R split: floor left, soloed channel right" Margin="0,10,0,0" Click="Solo_Click"/>
-                        <ProgressBar x:Name="SoloL" Style="{StaticResource MeterBar}"/>
-                        <ProgressBar x:Name="SoloR" Style="{StaticResource MeterBar}" Margin="0,4,0,0"/>
-                    </StackPanel>
-                </Border>
-
-                <TextBlock Text="ENGINE" Style="{StaticResource Section}" Margin="0,6,0,8"/>
-                <Border Style="{StaticResource CardStyle}" Padding="14">
-                    <StackPanel>
+                        <TextBlock Text="Translation engine" Style="{StaticResource Section}" Margin="0,0,0,10"/>
                         <StackPanel Orientation="Horizontal">
                             <RadioButton x:Name="EngLocal" Content="Local (free, this PC's GPU)" GroupName="eng" Margin="0,0,18,0" Foreground="{StaticResource Text}" Checked="Any_Changed"/>
                             <RadioButton x:Name="EngCloud" Content="Cloud (Azure)" GroupName="eng" Foreground="{StaticResource Text}" Checked="Any_Changed" IsEnabled="False" ToolTip="Coming with the Azure key"/>
                         </StackPanel>
-                        <Border x:Name="SetupPanel" Background="{StaticResource Deep}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,10,0,0" Visibility="Collapsed">
-                            <StackPanel>
-                                <DockPanel>
-                                    <Button x:Name="SetupBtn" DockPanel.Dock="Right" Content="Install local engine" Style="{StaticResource AccentButton}" Padding="14,7" Click="Setup_Click"/>
-                                    <TextBlock Text="Local engine not installed" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                </DockPanel>
-                                <TextBlock x:Name="SetupText" Style="{StaticResource Hint}" Margin="0,8,0,0"
-                                           Text="One-time download of about 5 GB (speech recognition, translation and voices) into this Windows account. Takes 10–30 minutes; Interpret+ can stay open. Needs about 7 GB free."/>
-                                <ProgressBar x:Name="SetupBar" Height="6" Margin="0,8,0,0" Maximum="5" Foreground="{StaticResource Accent}" Visibility="Collapsed"/>
-                            </StackPanel>
-                        </Border>
                         <DockPanel Margin="0,10,0,0">
                             <TextBlock x:Name="LookVal" DockPanel.Dock="Right" Width="50" TextAlignment="Right"/>
                             <TextBlock Text="Lookahead" Style="{StaticResource Label}"/>
@@ -144,49 +198,9 @@
                         <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" Text="Passthrough runs this far behind the floor so the language switch lands on the first word. 0 = truly live, but the first second of a language change can leak into the other channel."/>
                     </StackPanel>
                 </Border>
-            </StackPanel>
-        </ScrollViewer>
-
-        <DockPanel Grid.Row="1" Grid.Column="2">
-            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                    <Button Content="Export TXT" Padding="12,6" Margin="0,0,6,0" Click="ExportTxt_Click"/>
-                    <Button Content="Export SRT" Padding="12,6" Margin="0,0,6,0" Click="ExportSrt_Click"/>
-                    <Button Content="Clear" Padding="12,6" Click="Clear_Click"/>
-                </StackPanel>
-                <TextBlock Text="LIVE TRANSCRIPT" Style="{StaticResource Section}" Margin="0" VerticalAlignment="Center"/>
-            </DockPanel>
-            <Border DockPanel.Dock="Bottom" Style="{StaticResource CardStyle}" Padding="12" Margin="0,10,0,0">
-                <DockPanel>
-                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                        <TextBlock Text="SHOW PRESET" Style="{StaticResource Section}" Margin="0,0,10,0" VerticalAlignment="Center"/>
-                        <Button DockPanel.Dock="Right" Content="Delete" Padding="10,4" Margin="6,0,0,0" Click="PresetDelete_Click"/>
-                        <Button DockPanel.Dock="Right" Content="Save" Padding="10,4" Margin="6,0,0,0" Click="PresetSave_Click" ToolTip="Saves the glossary, lookahead and meeting under this name, for every laptop"/>
-                        <Button DockPanel.Dock="Right" Content="Load" Padding="10,4" Margin="6,0,0,0" Click="PresetLoad_Click"/>
-                        <ComboBox x:Name="PresetBox" IsEditable="True" ToolTip="Pick a client preset, or type a new name and Save" DropDownOpened="PresetBox_Opened"/>
-                    </DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="GLOSSARY · one per line: heard = written  (fixes names and terms in transcript and translation)" Style="{StaticResource Section}"/>
-                    <TextBox x:Name="GlossaryBox" AcceptsReturn="True" Height="90" VerticalScrollBarVisibility="Auto" TextChanged="Any_Changed" FontFamily="Cascadia Mono, Consolas"/>
-                </DockPanel>
-            </Border>
-            <Border CornerRadius="10" BorderBrush="{StaticResource Line}" BorderThickness="1" Background="{StaticResource Deep}">
-                <ListView x:Name="TranscriptList" Background="Transparent" BorderThickness="0" Foreground="{StaticResource Text}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                    <ListView.ItemTemplate>
-                        <DataTemplate>
-                            <Grid Margin="4,6">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="80"/><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <StackPanel>
-                                    <TextBlock Text="{Binding TimeText}" FontFamily="Cascadia Mono, Consolas" Foreground="{StaticResource Dim}" FontSize="12"/>
-                                    <Border CornerRadius="6" Background="{Binding LangBrush}" Padding="6,1" HorizontalAlignment="Left" Margin="0,4,0,0"><TextBlock Text="{Binding LangText}" Foreground="White" FontWeight="Bold" FontSize="11"/></Border>
-                                </StackPanel>
-                                <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" FontSize="15"/>
-                                <TextBlock Grid.Column="3" Text="{Binding Translation}" TextWrapping="Wrap" FontSize="15" Foreground="{StaticResource SoftText}"/>
-                            </Grid>
-                        </DataTemplate>
-                    </ListView.ItemTemplate>
-                </ListView>
-            </Border>
-        </DockPanel>
+                </StackPanel></ScrollViewer>
+            </TabItem>
+        </TabControl>
 
         <DockPanel Grid.Row="2" Grid.ColumnSpan="3" Margin="0,12,0,0">
             <TextBlock x:Name="DelayText" DockPanel.Dock="Right" Foreground="{StaticResource Dim}"/>

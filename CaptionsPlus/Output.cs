@@ -63,7 +63,7 @@ public sealed class Output : IDisposable
 
             double now = clock.Elapsed.TotalSeconds, dt = Math.Min(0.1, now - last);
             last = now;
-            if (seen != Board.Version || wasAnimating)
+            if (seen != Board.Version || wasAnimating || Board.TimerDue)
             {
                 seen = Board.Version;
                 var sw = Stopwatch.StartNew();

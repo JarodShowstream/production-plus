@@ -106,7 +106,7 @@ public partial class MainWindow : Window
             _input = _s.InputKind == "device" ? FloorInput.FromDevice(_s.InputDevice) : FloorInput.FromFile(_s.InputFile, _s.LoopFile);
             _pipe.Start(_input);
             _started = DateTime.Now;
-            StartBtn.Content = "■  STOP"; StartBtn.Background = new SolidColorBrush(Color.FromRgb(0x7A, 0x18, 0x18));
+            StartBtn.Content = "■  Stop"; StartBtn.Background = new SolidColorBrush(Color.FromRgb(0x7A, 0x18, 0x18));
             EngineLight.Fill = (Brush)FindResource("Live");
         }
         catch (Exception ex) { StatusText.Text = ex.Message; Stop(); }
@@ -118,7 +118,7 @@ public partial class MainWindow : Window
         _input?.Dispose(); _input = null;
         _pipe?.Dispose(); _pipe = null;
         _engine?.Dispose(); _engine = null;
-        StartBtn.Content = "▶  START"; StartBtn.Background = new SolidColorBrush(Color.FromRgb(0x1F, 0x7A, 0x33));
+        StartBtn.Content = "▶  Start"; StartBtn.Background = new SolidColorBrush(Color.FromRgb(0x1F, 0x7A, 0x33));
         EngineLight.Fill = (Brush)FindResource("Idle"); EngineText.Text = "Stopped";
     }
 
@@ -145,7 +145,7 @@ public partial class MainWindow : Window
         var live = (Brush)FindResource("Live"); var idle = (Brush)FindResource("Idle"); var bad = (Brush)FindResource("Bad");
         EnLight.Fill = p == null ? idle : MuteEn.IsChecked == true ? bad : live;
         FrLight.Fill = p == null ? idle : MuteFr.IsChecked == true ? bad : live;
-        DelayText.Text = p == null ? "" : $"Translation delay: last {p.LastDelay:0.0} s · average {p.AvgDelay:0.0} s · {_all.Count} segments · running {DateTime.Now - _started:hh\\:mm\\:ss}";
+        DelayText.Text = p == null ? "" : $"Translation delay: last {p.LastDelay:0.0} s, average {p.AvgDelay:0.0} s, {_all.Count} segments, running {DateTime.Now - _started:hh\\:mm\\:ss}";
     }
 
     void Clear_Click(object sender, RoutedEventArgs e) { _rows.Clear(); _all.Clear(); }

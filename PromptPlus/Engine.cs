@@ -37,7 +37,13 @@ public sealed class Engine : IAsyncDisposable
         if (Output == null) return;
         try
         {
-            Remote = new RemoteServer(Output, d => Output.Section(d), port, host);
+            Remote = new RemoteServer(Output, d => Output.Section(d), port, host) { Feeds = () =>
+            {
+                var l = new List<FeedInfo>();
+                if (Output.HasPrompter) l.Add(new("Prompter", Output.PrompterConnections));
+                if (Output.HasDsm) l.Add(new("DSM", Output.DsmConnections));
+                return l;
+            } };
             await Remote.StartAsync();
         }
         catch (Exception ex) { Error = $"Web remote: port {port} unavailable ({ex.Message})"; Remote = null; }

@@ -1,12 +1,107 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Windows;
 
 namespace ProductionPlus;
 
+/// <summary>One exe, three roles: the launcher (default), --sentry (the Sentry+ window) and --agent (tray, no window).</summary>
 public partial class App : Application
 {
-    protected override void OnStartup(StartupEventArgs e)
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindow(string? cls, string title);
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr h, int cmd);
+
+    private Mutex? _mutex;
+    private Agent? _agent;
+    private System.Windows.Forms.NotifyIcon? _tray;
+
+    protected override async void OnStartup(StartupEventArgs e)
     {
         Showstream.Theming.ThemeManager.Init(this);
         base.OnStartup(e);
+        bool agent = e.Args.Contains("--agent"), sentry = e.Args.Contains("--sentry"), local = e.Args.Contains("--local");
+        string role = agent ? "Agent" : sentry ? "Sentry" : "Launcher";
+        _mutex = new Mutex(true, @"Local\ProductionPlus." + role, out bool first);
+        if (!first)
+        {
+            var h = agent ? IntPtr.Zero : FindWindow(null, sentry ? "Sentry+" : "Production+");
+            if (h != IntPtr.Zero) { ShowWindow(h, 9); SetForegroundWindow(h); }
+            Shutdown(); return;
+        }
+        if (agent) { await RunAgent(local); return; }
+
+        if (!local) EnsureAgent();
+        Window w = sentry ? new SentryWindow(local) : new MainWindow();
+        if (e.Args.Contains("--noactivate") || e.Args.Contains("--background")) w.ShowActivated = false;
+        w.Show();
+    }
+
+    /// <summary>Installed copies only: the agent must always be there, so put its start-up entry back and start it if it is missing.</summary>
+    private static void EnsureAgent()
+    {
+        try
+        {
+            using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\ProductionPlus"))
+                if (!string.Equals((k?.GetValue("InstallLocation") as string)?.TrimEnd('\\'), AppContext.BaseDirectory.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return;
+            using (var run = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
+                run.SetValue("ProductionPlusAgent", $"\"{Environment.ProcessPath}\" --agent");
+            if (Mutex.TryOpenExisting(@"Local\ProductionPlus.Agent", out var m)) { m.Dispose(); return; }
+            Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--agent") { WorkingDirectory = AppContext.BaseDirectory, UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception ex) { LogError(ex); }
+    }
+
+    private async Task RunAgent(bool local)
+    {
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        DispatcherUnhandledException += (_, x) => { LogError(x.Exception); x.Handled = true; };
+        // the tray icon is a convenience: if it can't be made, the agent still runs
+        try { MakeTray(); } catch (Exception ex) { LogError(ex); }
+        // never sit there doing nothing (e.g. the port is still taken by the copy an update is closing): keep trying
+        string last = "";
+        while (true)
+        {
+            var agent = new Agent(local);
+            try { await agent.StartAsync(); _agent = agent; if (_tray != null) _tray.Text = "Production+ agent"; return; }
+            catch (Exception ex)
+            {
+                try { await agent.DisposeAsync(); } catch { }
+                string why = ex.GetBaseException().Message;
+                if (why != last)
+                {
+                    last = why; LogError(ex);
+                    if (_tray != null) { _tray.Text = "Production+ agent: not working, retrying"; _tray.ShowBalloonTip(8000, "Production+ agent", $"Sentry+ can't see this PC yet: {why}", System.Windows.Forms.ToolTipIcon.Warning); }
+                }
+            }
+            await Task.Delay(TimeSpan.FromSeconds(30));
+        }
+    }
+
+    private void MakeTray()
+    {
+        var tray = new System.Windows.Forms.NotifyIcon { Text = "Production+ agent", Icon = System.Drawing.SystemIcons.Application };
+        try { using var s = GetResourceStream(new Uri("pack://application:,,,/Assets/sentryplus.ico")).Stream; tray.Icon = new System.Drawing.Icon(s, 32, 32); } catch (Exception ex) { LogError(ex); }
+        void Open(string args) => Process.Start(new ProcessStartInfo(Environment.ProcessPath!, args) { WorkingDirectory = AppContext.BaseDirectory, UseShellExecute = true });
+        var menu = new System.Windows.Forms.ContextMenuStrip();
+        menu.Items.Add("Open Sentry+", null, (_, _) => Open("--sentry"));
+        menu.Items.Add("Open Production+", null, (_, _) => Open(""));
+        menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+        menu.Items.Add("Exit agent (Sentry+ can't see this PC)", null, (_, _) => Shutdown());
+        tray.ContextMenuStrip = menu;
+        tray.DoubleClick += (_, _) => Open("--sentry");
+        tray.Visible = true;
+        _tray = tray;
+    }
+
+    public static void LogError(Exception ex)
+    {
+        try { System.IO.File.AppendAllText(System.IO.Path.Combine(Suite.DataDir, "agent.log"), $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {ex}{Environment.NewLine}"); } catch { }
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        if (_tray != null) { _tray.Visible = false; _tray.Dispose(); }
+        if (_agent != null) Task.Run(async () => await _agent.DisposeAsync()).Wait(3000);
+        base.OnExit(e);
     }
 }

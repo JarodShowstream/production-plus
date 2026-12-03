@@ -42,6 +42,7 @@
             </DockPanel>
             <CheckBox x:Name="ChkDesktop" Content="Create a desktop shortcut" IsChecked="True" Margin="0,16,0,5"/>
             <CheckBox x:Name="ChkLaunch" Content="Launch PPT+ when setup finishes" IsChecked="True"/>
+            <TextBlock x:Name="AgentNote" Visibility="Collapsed" Margin="0,8,0,0" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource Dim}" Text="The Production+ agent starts with Windows, so Sentry+ can always see this PC."/>
             <CheckBox x:Name="ChkRemoveOld" Visibility="Collapsed" IsChecked="False"/>
             <Border x:Name="NdiWarn" Background="#2A1E14" BorderBrush="#7A4A1E" BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,14,0,0" Visibility="Collapsed">
                 <StackPanel>

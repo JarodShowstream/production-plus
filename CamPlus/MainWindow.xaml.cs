@@ -257,7 +257,7 @@ public partial class MainWindow : Window
         for (int i = 0; i < _s.CamCount; i++) _cards[i].Rx.Text = Rx(_s.Cam(i).Name, _s.Cam(i).Enabled);
         TestRx.Text = Rx(_s.TestName, _s.TestEnabled);
 
-        NdiStatus.Text = live.Count == 0 ? "No sources" : $"{live.Count} NDI source{(live.Count == 1 ? "" : "s")} live · {receivers} receiver{(receivers == 1 ? "" : "s")}";
+        NdiStatus.Text = live.Count == 0 ? "No sources" : $"{live.Count} NDI source{(live.Count == 1 ? "" : "s")} live, {receivers} receiver{(receivers == 1 ? "" : "s")}";
         NdiDot.Fill = (Brush)FindResource(live.Count == 0 ? "Idle" : "Live");
         ErrorText.Text = _engine.LastError;
     }

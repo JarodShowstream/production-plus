@@ -2,7 +2,8 @@
 
 Controls the Production+ apps running on a show PC:
 
-* **Timer+**: set, start, pause, stop and reset the timer; add or remove time; count up; countdown to a time of day; switch the clock NDI outputs on and off.
+* **Timer+**: set, start, pause, stop and reset the speaker timer; add or remove time; switch the clock NDI outputs on and off.
+* **Timer+ custom timers**: every timer you add in Timer+ shows up here by name, with its own presets, actions, live colour and variables. Buttons keep working when you rename a timer. Removing a timer in Timer+ leaves its buttons doing nothing.
 * **PPT+**: next and previous slide, notes paging and auto-scroll, notes text size.
 * **Prompt+**: play and pause, speed, sections, back to the top.
 

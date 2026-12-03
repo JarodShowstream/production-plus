@@ -50,10 +50,20 @@ public sealed class Engine : IAsyncDisposable
         Monitor.NotesChanged += (doc, idx, count, changed) => { Notes?.SetNotes(doc, idx, count, changed); Voice?.SetScript(doc, changed); };
     }
 
+    /// <summary>The NDI feeds that are on, with how many receivers each has.</summary>
+    private List<FeedInfo> Feeds()
+    {
+        var l = new List<FeedInfo>();
+        if (Slide != null) l.Add(new(Settings.SlideName, Slide.Connections));
+        if (Next != null) l.Add(new(Settings.NextName, Next.Connections));
+        if (Notes?.HasNotesFeed == true) l.Add(new(Settings.NotesName, Notes.NotesConnections));
+        if (Notes?.HasPrompterFeed == true) l.Add(new(Settings.PrompterName, Notes.PrompterConnections));
+        return l;
+    }
+
     public async Task StartRemoteAsync()
     {
-        if (Notes == null) return;
-        try { Remote = new RemoteServer(Notes, Monitor, Settings.RemotePort, _host); await Remote.StartAsync(); }
+        try { Remote = new RemoteServer(Notes, Monitor, Settings.RemotePort, _host) { Feeds = Feeds }; await Remote.StartAsync(); }
         catch (Exception ex) { Errors.Add($"Remote (port {Settings.RemotePort}): {ex.Message}"); Remote = null; }
     }
 

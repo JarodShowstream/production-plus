@@ -13,6 +13,7 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        Showstream.Theming.SettingsFile.WaitForOld(e.Args);
         Showstream.Theming.ThemeManager.Init(this);
         if (e.Args.Length >= 3 && e.Args[0] == "--grab")
         {
@@ -40,7 +41,7 @@ public partial class App : Application
             return;
         }
         int si = Array.IndexOf(e.Args, "--settings");
-        if (si >= 0 && si + 1 < e.Args.Length) Settings.OverridePath = e.Args[si + 1];
+        if (si >= 0 && si + 1 < e.Args.Length) Settings.OverridePath = Showstream.Theming.SettingsFile.Override = e.Args[si + 1];
         _mutex = new Mutex(true, @"Local\PlaceholderPlus.SingleInstance", out bool first);
         if (!first)
         {

@@ -8,7 +8,7 @@ namespace CaptionsPlus;
 
 /// <summary>
 /// What's on screen. Roll-up: words join the bottom line as they're confirmed and full lines glide up and fade out.
-/// Pop-on: a block of lines builds out of sight and appears whole when it's full or the speaker pauses.
+/// Pop-on: a block of lines builds out of sight and appears whole when it's full, the speaker pauses or 2 s have passed.
 /// Thread-safe: words arrive from the speech thread, the renderer reads at the frame rate.
 /// </summary>
 public sealed class CaptionBoard
@@ -16,6 +16,7 @@ public sealed class CaptionBoard
     public sealed class Item { public required string Text; public bool IsTag, IsLabel; public int Source; public double Shown; }
     public sealed class Line { public readonly List<Item> Items = new(); public int Source; public int Chars; }
 
+    const double PopOnWaitSec = 2;             // pop-on: words never wait longer than this for their block to fill
     readonly object _gate = new();
     Settings _s;
     IReadOnlyList<Captioner.Source> _src;
@@ -76,13 +77,22 @@ public sealed class CaptionBoard
         lock (_gate) { if (_s.Mode == "popon" && _pending.Count > 0) Flush(Now); Version++; }
     }
 
+    /// <summary>Pop-on: a block has just gone on screen (tests).</summary>
+    public event Action<string>? BlockShown;
+
     void Flush(double t)
     {
         _prevBlock = new List<Line>(_lines); _prevBlockGone = t;
         _lines.Clear(); _lines.AddRange(_pending); _pending.Clear();
         foreach (var l in _lines) foreach (var i in l.Items) i.Shown = t;
         _blockShown = t; _lastWord = t;
+        BlockShown?.Invoke(string.Join(' ', _lines.SelectMany(l => l.Items).Where(i => !i.IsLabel).Select(i => i.Text)));
     }
+
+    bool PopOnDue(double t) => _s.Mode == "popon" && _pending.Count > 0 && t - _pending[0].Items[0].Shown > PopOnWaitSec;
+
+    /// <summary>Time alone has changed the picture (pop-on wait over, or captions due to clear): draw even though no words came.</summary>
+    public bool TimerDue { get { lock (_gate) return PopOnDue(Now) || _lastWord >= 0 && Now - _lastWord > _s.HoldSec; } }
 
     /// <summary>Lines to draw this frame: (line, row from the bottom with fractions while scrolling, opacity).</summary>
     public (List<(Line line, double row, double alpha)> rows, double rowsVisible, bool animating) Frame(double dt)
@@ -101,6 +111,7 @@ public sealed class CaptionBoard
             }
             if (_s.Mode == "popon")
             {
+                if (PopOnDue(t)) Flush(t);
                 double fin = _blockShown < 0 ? 1 : Math.Clamp((t - _blockShown) / 0.25, 0, 1);
                 double fout = _prevBlockGone < 0 ? 0 : 1 - Math.Clamp((t - _prevBlockGone) / 0.25, 0, 1);
                 anim |= fin < 1 || fout > 0;

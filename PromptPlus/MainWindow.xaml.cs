@@ -137,7 +137,7 @@ public partial class MainWindow : Window, IAppHost
                 _path = File.Exists(_s.LastScriptPath) ? _s.LastScriptPath : null;
                 _modified = true;
                 _doc = ScriptIO.ToDoc(Editor.Document);
-                UpdateFileInfo(" · restored unsaved changes");
+                UpdateFileInfo(", restored unsaved changes");
                 return;
             }
             if (File.Exists(_s.LastScriptPath))
@@ -241,7 +241,7 @@ public partial class MainWindow : Window, IAppHost
             bool native = ext is ".rtf" or ".txt" or ".md";
             SetNewScript(() => ScriptIO.Load(Editor.Document, file), native ? file : null);
             if (native) { _s.LastScriptPath = file; _s.Save(); }
-            else UpdateFileInfo($" · imported from {Path.GetFileName(file)}");
+            else UpdateFileInfo($", imported from {Path.GetFileName(file)}");
         }
         catch (Exception ex) { MessageBox.Show(this, "Couldn't open that file:\n" + ex.Message, "Prompt+", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
@@ -267,7 +267,7 @@ public partial class MainWindow : Window, IAppHost
             _path = path; _modified = false;
             _s.LastScriptPath = path; _s.Save();
             DeleteAutosave();
-            UpdateFileInfo(" · saved");
+            UpdateFileInfo(", saved");
             return true;
         }
         catch (Exception ex)
@@ -303,7 +303,7 @@ public partial class MainWindow : Window, IAppHost
         int words = _doc.Paragraphs.Where(p => !p.Direction).Sum(p => NotesDoc.TextOf(p).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length);
         int sections = _doc.Paragraphs.Count(p => p.Heading);
         var t = TimeSpan.FromMinutes(words / 150.0);
-        DocInfo.Text = $"{words:N0} words · ~{(t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"m\:ss"))} at 150 wpm · {sections} section{(sections == 1 ? "" : "s")}";
+        DocInfo.Text = $"{words:N0} words, ~{(t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"m\:ss"))} at 150 wpm, {sections} section{(sections == 1 ? "" : "s")}";
     }
 
     // ---- formatting
@@ -1065,33 +1065,33 @@ public partial class MainWindow : Window, IAppHost
         {
             double pmWpm = st.ContentHeight > 0 && st.Words > 0 ? st.AutoSpeed / (st.ContentHeight / st.Words) * 60 : 0;
             PmState.Text = st.CountdownLeft > 0 ? $"● {st.CountdownLeft}…"
-                         : (st.AutoPlaying ? (st.AutoSpeed < 0 ? "◀◀ " : "▶ ") : "❚❚ ") + $"{Math.Abs(st.AutoSpeed):0} px/s" + (pmWpm > 0 ? $" · ~{pmWpm:0} wpm" : "");
+                         : (st.AutoPlaying ? (st.AutoSpeed < 0 ? "◀◀ " : "▶ ") : "❚❚ ") + $"{Math.Abs(st.AutoSpeed):0} px/s" + (pmWpm > 0 ? $", ~{pmWpm:0} wpm" : "");
             PmElapsed.Text = Mmss(st.Elapsed); PmRemain.Text = Mmss(st.Remaining);
             int step = st.AutoPlaying ? StepOf(st.AutoSpeed) : 0;
             PmStep.Text = step < 0 ? $"◀{-step}" : step.ToString();
             if (!PmSize.IsMouseCaptureWithin && Math.Abs(PmSize.Value - st.FontSize) > 0.5) { _pmSyncing = true; PmSize.Value = st.FontSize; _pmSyncing = false; }
-            PmSection.Text = st.SlideCount > 0 ? (st.Slide > 0 ? $"{st.Slide}/{st.SlideCount} · {st.Section}" : "Intro") : "";
+            PmSection.Text = st.SlideCount > 0 ? (st.Slide > 0 ? $"{st.Slide}/{st.SlideCount}, {st.Section}" : "Intro") : "";
             PmVoice.Text = _s.VoiceFollowEnabled && _engine?.Voice != null ? "🎙 " + _engine.Voice.Status : "";
             ShowEditPanel(PmEditOn.IsChecked == true && !st.AutoPlaying, st.Paragraph);
             LayoutEditOverlay();   // fits itself once the picture is up, and follows size/style changes
         }
         ElapsedVal.Text = Mmss(st.Elapsed);
         RemainVal.Text = Mmss(st.Remaining);
-        SectionVal.Text = st.SlideCount > 0 ? (st.Slide > 0 ? $"{st.Slide}/{st.SlideCount} · {st.Section}" : $"Intro · {st.SlideCount} sections") : "No sections";
+        SectionVal.Text = st.SlideCount > 0 ? (st.Slide > 0 ? $"{st.Slide}/{st.SlideCount}, {st.Section}" : $"Intro, {st.SlideCount} sections") : "No sections";
 
         _syncingSliders = true;
         if (!SpeedSlider.IsMouseCaptureWithin && Math.Abs(SpeedSlider.Value - st.AutoSpeed) > 0.5) SpeedSlider.Value = st.AutoSpeed;
         if (!SizeSlider.IsMouseCaptureWithin && Math.Abs(SizeSlider.Value - st.FontSize) > 0.5) SizeSlider.Value = st.FontSize;
         _syncingSliders = false;
         double wpm = st.ContentHeight > 0 && st.Words > 0 ? st.AutoSpeed / (st.ContentHeight / st.Words) * 60 : 0;
-        SpeedVal.Text = $"{st.AutoSpeed:0} px/s" + (wpm > 0 ? $" · ~{wpm:0} wpm" : "");
+        SpeedVal.Text = $"{st.AutoSpeed:0} px/s" + (wpm > 0 ? $", ~{wpm:0} wpm" : "");
 
         int pr = o.PrompterConnections, dr = o.DsmConnections;
         PrompterRx.Text = !o.HasPrompter ? "off" : pr > 0 ? $"● {pr} rx" : "live";
         DsmRx.Text = !o.HasDsm ? "off" : dr > 0 ? $"● {dr} rx" : "live";
         int feeds = (o.HasPrompter ? 1 : 0) + (o.HasDsm ? 1 : 0);
-        NdiStatus.Text = $"{feeds} feed{(feeds == 1 ? "" : "s")} live · {pr + dr} receiver{(pr + dr == 1 ? "" : "s")}"
-                         + (_engine?.Remote != null ? $" · remote {_engine.Remote.ClientCount}" : "");
+        NdiStatus.Text = $"{feeds} feed{(feeds == 1 ? "" : "s")} live, {pr + dr} receiver{(pr + dr == 1 ? "" : "s")}"
+                         + (_engine?.Remote != null ? $", remote {_engine.Remote.ClientCount}" : "");
         NdiDot.Fill = (Brush)FindResource(feeds > 0 ? "Live" : "Idle");
         ErrorText.Text = _engine?.Error ?? "";
 

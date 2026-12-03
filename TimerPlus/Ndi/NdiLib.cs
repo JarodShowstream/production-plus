@@ -198,8 +198,11 @@ public sealed class NdiSender : IDisposable
     private IntPtr _inst, _name;
     public string Name { get; }
 
+    private readonly Showstream.Ndi.FeedMeter _meter;
+
     public NdiSender(string name, bool clockVideo)
     {
+        _meter = Showstream.Ndi.FeedMeter.For(name);
         Name = name;
         _name = Marshal.StringToCoTaskMemUTF8(name);
         var c = new NdiSendCreate { p_ndi_name = _name, clock_video = (byte)(clockVideo ? 1 : 0), clock_audio = 0 };
@@ -219,6 +222,7 @@ public sealed class NdiSender : IDisposable
             p_data = data, line_stride_in_bytes = stride
         };
         NdiLib.NDIlib_send_send_video_v2(_inst, ref f);
+        _meter.Mark(w, h, frN, frD);
     }
 
     /// <summary>Planar float audio.</summary>

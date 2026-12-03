@@ -68,6 +68,14 @@
   .tabs button.on { background:#2c2c34; color:var(--txt); }
   body.app-mode #controlView, body.app-mode .ctl-only { display:none !important; }
   body:not(.app-mode) #appView { display:none !important; }
+  body.decks-mode #controlView, body.decks-mode .ctl-only { display:none !important; }
+  body:not(.decks-mode) #decksView { display:none !important; }
+  #decksView { flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:10px; max-width:760px; width:100%; margin:0 auto; padding-bottom:20px; }
+  .deck { display:flex; align-items:center; gap:12px; background:var(--panel); border-radius:12px; padding:10px 12px; }
+  .deck div { flex:1; min-width:0; overflow-wrap:anywhere; font-weight:600; } .deck small { display:block; color:var(--dim); font-weight:400; }
+  .deck button { flex:none; padding:0 20px; }
+  #deckKey { flex:1; min-width:0; min-height:44px; border-radius:10px; border:1px solid #3a3a3c; background:#141417; color:var(--txt); padding:0 12px; font-size:16px; }
+  #deckMsg { color:var(--rev); min-height:20px; }
 
   /* ---------- App view ---------- */
   #appView { flex:1; overflow-y:auto; display:grid; gap:12px; grid-template-columns: 1fr; align-content:start; padding-bottom:20px; user-select:text; }
@@ -108,13 +116,20 @@
 <body>
 <header>
   <img id="logo" src="/icon.png" alt="PPT+">
-  <div class="tabs"><button id="tabCtl" class="on">Control</button><button id="tabApp">App</button></div>
+  <div class="tabs"><button id="tabCtl" class="on">Control</button><button id="tabDecks">Decks</button><button id="tabApp">App</button></div>
   <div><span id="dot"></span><b id="slide">Connecting…</b></div>
   <div class="sp"></div>
   <label class="tog ctl-only"><input type="checkbox" id="prompterTog"> Prompter</label>
   <label class="tog ctl-only"><input type="checkbox" id="slideTog"> Slide buttons</label>
   <div id="pct" class="ctl-only">0%</div>
 </header>
+
+<section id="decksView">
+  <div class="deck"><div id="deckNow">…</div><button id="deckClose">Close deck</button></div>
+  <div class="row" id="deckKeyRow" style="display:none"><input id="deckKey" type="password" placeholder="Key set on the PPT+ PC" autocomplete="off"></div>
+  <div id="deckMsg"></div>
+  <div id="deckList" style="display:flex;flex-direction:column;gap:8px"></div>
+</section>
 
 <section id="appView">
   <!-- column 1: live status -->
@@ -475,7 +490,7 @@ wrap.addEventListener('wheel', e => {
 
 // ---- keyboard ----
 document.addEventListener('keydown', e => {
-  if (document.body.classList.contains('app-mode')) return;
+  if (document.body.classList.contains('app-mode') || document.body.classList.contains('decks-mode')) return;
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
   const k = e.key;
   let handled = true;
@@ -505,13 +520,63 @@ document.addEventListener('keydown', e => {
 // ================= App tab (mirror of the desktop app) =================
 let appSettings = null, pendingR = {}, sendTimers = {};
 const optSig = {};
-function setTab(app) {
-  document.body.classList.toggle('app-mode', app);
-  $('tabCtl').classList.toggle('on', !app); $('tabApp').classList.toggle('on', app);
-  localStorage.setItem('tab', app ? 'app' : 'ctl');
+function setTab(tab) {
+  document.body.classList.toggle('app-mode', tab === 'app');
+  document.body.classList.toggle('decks-mode', tab === 'decks');
+  $('tabCtl').classList.toggle('on', tab === 'ctl'); $('tabApp').classList.toggle('on', tab === 'app'); $('tabDecks').classList.toggle('on', tab === 'decks');
+  localStorage.setItem('tab', tab);
+  if (tab === 'decks') loadDecks();
 }
-$('tabCtl').onclick = () => setTab(false);
-$('tabApp').onclick = () => setTab(true);
+$('tabCtl').onclick = () => setTab('ctl');
+$('tabApp').onclick = () => setTab('app');
+$('tabDecks').onclick = () => setTab('decks');
+
+// ================= Decks tab: open / close presentations in the show folder =================
+let deckBusy = false, deckSig = '';
+$('deckKey').value = sessionStorage.getItem('deckKey') || '';
+$('deckKey').addEventListener('keydown', e => e.stopPropagation());
+$('deckKey').addEventListener('input', () => sessionStorage.setItem('deckKey', $('deckKey').value));
+async function loadDecks() {
+  try {
+    const [st, d] = await Promise.all([fetch('/api/state').then(r => r.json()), fetch('/api/ppt/files').then(r => r.json())]);
+    const p = st.ppt;
+    $('deckNow').textContent = !p.running ? 'PowerPoint is not running' : !p.file ? 'No deck open' : p.file;
+    if (p.file) { const s = document.createElement('small'); s.textContent = (p.inShow ? 'Presenting' : 'Open, not presenting') + ` · slide ${p.slide} / ${p.count}`; $('deckNow').append(s); }
+    $('deckKeyRow').style.display = d.needKey ? '' : 'none';
+    const sig = JSON.stringify(d);
+    if (sig === deckSig) return;
+    deckSig = sig;
+    $('deckList').replaceChildren(...d.files.map(f => {
+      const row = document.createElement('div'); row.className = 'deck';
+      const n = document.createElement('div'); n.textContent = f.name;
+      const s = document.createElement('small'); s.textContent = new Date(f.modified).toLocaleString(); n.append(s);
+      const b = document.createElement('button'); b.className = 'acc'; b.textContent = 'Open'; b.onclick = () => deckDo('open', f);
+      row.append(n, b); return row;
+    }));
+    if (!d.files.length) $('deckList').textContent = d.folderSet ? 'No PowerPoint files in the show folder.' : 'No show folder set. Choose one in PPT+ on that PC.';
+  } catch { $('deckMsg').textContent = 'Could not reach PPT+'; }
+}
+async function deckDo(what, f) {
+  if (deckBusy) return;
+  deckBusy = true;
+  try {
+    let q = f ? 'file=' + f.id : '';
+    for (;;) {
+      $('deckMsg').textContent = what === 'open' ? `Opening ${f.name}…` : 'Closing…';
+      const headers = { 'X-ProdPlus': '1' };
+      // encoded because headers only carry plain ASCII
+      if ($('deckKey').value) headers['X-Deck-Key'] = encodeURIComponent($('deckKey').value);
+      const r = await fetch(`/api/ppt/${what}?${q}`, { method: 'POST', headers }).then(r => r.json());
+      if (r.ask === 'show' && confirm(`${r.file} is presenting now. End the show?`)) { q += '&show=1'; continue; }
+      if (r.ask === 'unsaved' && confirm(`${r.file} has unsaved changes. Close without saving?`)) { q += '&discard=1'; continue; }
+      $('deckMsg').textContent = r.ask === 'show' || r.ask === 'unsaved' ? 'Cancelled, nothing changed' : r.message;
+      break;
+    }
+  } catch { $('deckMsg').textContent = 'Could not reach PPT+'; }
+  deckBusy = false; loadDecks();
+}
+$('deckClose').onclick = () => deckDo('close');
+setInterval(() => { if (document.body.classList.contains('decks-mode') && !document.hidden && !deckBusy) loadDecks(); }, 2000);
 
 function fillSelect(sel, pairs, styleFont) {
   const sig = pairs.map(p => p[0]).join('|');
@@ -623,7 +688,7 @@ $('applyBtn').onclick = () => {
   setTimeout(() => { $('dirty').textContent = ''; }, 4000);
   if (newPort && newPort !== oldPort) setTimeout(() => { location.href = `${location.protocol}//${location.hostname}:${newPort}/`; }, 2500);
 };
-setTab(localStorage.getItem('tab') === 'app');
+setTab(['app', 'decks'].includes(localStorage.getItem('tab')) ? localStorage.getItem('tab') : 'ctl');
 
 renderSpeed();
 connect();

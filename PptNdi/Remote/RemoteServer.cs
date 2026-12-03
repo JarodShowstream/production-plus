@@ -10,13 +10,19 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 using PptNdi.Outputs;
+using PptNdi.Ppt;
 
 namespace PptNdi.Remote;
+
+public sealed record FeedInfo(string name, int receivers)
+{
+    public Showstream.Ndi.FeedHealth? health => Showstream.Ndi.FeedMeter.Read(name);
+}
 
 /// <summary>HTTP + WebSocket remote for the notes output. Open http://&lt;this-pc&gt;:port on a phone/tablet.</summary>
 public sealed class RemoteServer : IAsyncDisposable
 {
-    private readonly NotesOutput _notes;
+    private readonly NotesOutput? _notes;      // null when both notes feeds are off
     private readonly PptNdi.Ppt.PptMonitor _monitor;
     private readonly IAppHost? _host;
     private long _appVer, _statusVer, _lastHostVer = -1;
@@ -33,6 +39,7 @@ public sealed class RemoteServer : IAsyncDisposable
 
     public int ClientCount => _clients.Count;
     public int Port => _port;
+    public Func<List<FeedInfo>>? Feeds;
 
     private sealed class Client
     {
@@ -43,10 +50,11 @@ public sealed class RemoteServer : IAsyncDisposable
         public void Wake() { try { if (Signal.CurrentCount == 0) Signal.Release(); } catch (SemaphoreFullException) { } }
     }
 
-    public RemoteServer(NotesOutput notes, PptNdi.Ppt.PptMonitor monitor, int port, IAppHost? host = null)
+    public RemoteServer(NotesOutput? notes, PptNdi.Ppt.PptMonitor monitor, int port, IAppHost? host = null)
     {
         _notes = notes; _monitor = monitor; _port = port; _host = host;
         if (_host != null) _hostTimer = new Timer(_ => PollHost(), null, 0, 300);
+        if (_notes == null) return;
         _notes.StatusChanged += OnStatus;
         _notes.ThumbnailReady += t => { _thumb = t; Interlocked.Increment(ref _thumbVer); WakeAll(); };
         OnStatus(_notes.Status);
@@ -92,8 +100,46 @@ public sealed class RemoteServer : IAsyncDisposable
         _app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(10) });
         _app.MapGet("/", () => Results.Content(Html, "text/html; charset=utf-8"));
         _app.MapGet("/icon.png", () => Results.Bytes(Icon, "image/png"));
+        _app.MapGet("/api/state", State);
+        _app.MapGet("/api/ppt/files", () => Results.Json(new { folderSet = DeckConfig.Current.Folder.Length > 0, needKey = DeckConfig.Current.NeedsKey,
+            files = DeckConfig.Current.Files().Select(f => new { id = f.Id, name = f.Name, modified = f.Modified }) }));
+        // (Delegate): without it these bind as a plain RequestDelegate, which throws the IResult away and always answers an empty 200
+        _app.MapPost("/api/ppt/open", (Delegate)((HttpContext c) => Deck(c, (show, discard) =>
+        {
+            var path = DeckConfig.Current.PathOf(c.Request.Query["file"].ToString());
+            return path == null ? Task.FromResult(new DeckResult(false, "That file isn't in the show folder")) : _monitor.OpenDeck(path, show, discard);
+        })));
+        _app.MapPost("/api/ppt/close", (Delegate)((HttpContext c) => Deck(c, _monitor.CloseDecks)));
         _app.Map("/ws", HandleWs);
         await _app.StartAsync();
+    }
+
+    private IResult State()
+    {
+        var s = _monitor.Snapshot;
+        var feeds = Feeds?.Invoke() ?? new();
+        return Results.Json(new { receivers = feeds.Sum(f => f.receivers), feeds,
+            ppt = new { running = s.Running, inShow = s.InShow, ended = s.ShowEnded, file = Path.GetFileName(s.Presentation), slide = s.SlideIndex, count = s.SlideCount } });
+    }
+
+    private readonly SemaphoreSlim _deckGate = new(1, 1);
+
+    /// <summary>Open/close a deck. The X-ProdPlus header can't be sent by another website, so a page someone visits can't trigger this.</summary>
+    private async Task<IResult> Deck(HttpContext c, Func<bool, bool, Task<DeckResult>> act)
+    {
+        if (c.Request.Headers["X-ProdPlus"] != "1") return Results.StatusCode(403);
+        if (!await _deckGate.WaitAsync(0)) return Results.Json(new DeckResult(false, "Still busy with the last request"), statusCode: 409);
+        try
+        {
+            if (!DeckConfig.Current.KeyOk(Uri.UnescapeDataString(c.Request.Headers["X-Deck-Key"].ToString())))
+            {
+                if (c.Request.Headers.ContainsKey("X-Deck-Key")) await Task.Delay(1000);   // one guess a second
+                return Results.Json(new DeckResult(false, "Wrong or missing key", "key"), statusCode: 401);
+            }
+            var r = await act(c.Request.Query["show"] == "1", c.Request.Query["discard"] == "1");
+            return Results.Json(r, statusCode: r.Ok ? 200 : 409);
+        }
+        finally { _deckGate.Release(); }
     }
 
     private async Task HandleWs(HttpContext ctx)
@@ -176,25 +222,25 @@ public sealed class RemoteServer : IAsyncDisposable
             double D(string n) => r.TryGetProperty(n, out var v) ? v.GetDouble() : 0;
             switch (r.GetProperty("t").GetString())
             {
-                case "scrollBy": _notes.ScrollBy(D("dy"), r.TryGetProperty("immediate", out var im) && im.GetBoolean()); break;
-                case "scrollFrac": _notes.ScrollFraction(Math.Clamp(D("f"), 0, 1)); break;
-                case "page": _notes.Page(Math.Sign(D("dir"))); break;
-                case "line": _notes.Line(Math.Sign(D("dir"))); break;
-                case "top": _notes.Top(); break;
-                case "bottom": _notes.Bottom(); break;
-                case "font": _notes.SetFontSize(D("size")); break;
-                case "fontStep": _notes.FontStep(Math.Sign(D("dir"))); break;
+                case "scrollBy": _notes?.ScrollBy(D("dy"), r.TryGetProperty("immediate", out var im) && im.GetBoolean()); break;
+                case "scrollFrac": _notes?.ScrollFraction(Math.Clamp(D("f"), 0, 1)); break;
+                case "page": _notes?.Page(Math.Sign(D("dir"))); break;
+                case "line": _notes?.Line(Math.Sign(D("dir"))); break;
+                case "top": _notes?.Top(); break;
+                case "bottom": _notes?.Bottom(); break;
+                case "font": _notes?.SetFontSize(D("size")); break;
+                case "fontStep": _notes?.FontStep(Math.Sign(D("dir"))); break;
                 case "set":
                     _host?.SetValues(r.GetProperty("values").Clone(), r.TryGetProperty("restart", out var rs) && rs.GetBoolean());
                     break;
                 case "slide": _monitor.RequestSlideMove(Math.Sign(D("dir"))); break;
                 case "prompter":
-                    _notes.SetPrompter(r.TryGetProperty("flipH", out var fh) ? fh.GetBoolean() : null,
+                    _notes?.SetPrompter(r.TryGetProperty("flipH", out var fh) ? fh.GetBoolean() : null,
                                        r.TryGetProperty("flipV", out var fv) ? fv.GetBoolean() : null,
                                        r.TryGetProperty("margin", out var pm) ? pm.GetDouble() : null);
                     break;
                 case "auto":
-                    _notes.SetAuto(r.TryGetProperty("playing", out var p) ? p.GetBoolean() : null,
+                    _notes?.SetAuto(r.TryGetProperty("playing", out var p) ? p.GetBoolean() : null,
                                    r.TryGetProperty("speed", out var s) ? s.GetDouble() : null);
                     break;
             }
@@ -236,7 +282,7 @@ public sealed class RemoteServer : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        _notes.StatusChanged -= OnStatus;
+        if (_notes != null) _notes.StatusChanged -= OnStatus;
         _hostTimer?.Dispose();
         if (_app != null) { try { using var cts = new CancellationTokenSource(2000); await _app.StopAsync(cts.Token); } catch { } await _app.DisposeAsync(); }
     }

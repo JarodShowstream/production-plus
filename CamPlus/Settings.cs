@@ -21,7 +21,7 @@ public sealed class Settings
 
     public bool TestEnabled { get; set; } = true;
     public string TestName { get; set; } = "TEST SIGNAL";
-    public string TestPattern { get; set; } = "smpte";   // smpte | ramp | black
+    public string TestPattern { get; set; } = "phil";    // phil (dance loop with music) | smpte | ramp | black
     public string TestMotion { get; set; } = "low";      // low = 1 frame/s | full = every frame
     public bool ToneEnabled { get; set; } = true;
     public double ToneFreq { get; set; } = 1000;

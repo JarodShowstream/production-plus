@@ -13,22 +13,22 @@
   header b { font-size:19px; } header span { color:var(--dim); font-size:12px; margin-left:auto; }
   .dot { width:9px; height:9px; border-radius:50%; background:#55555E; display:inline-block; margin-right:6px; }
   .on .dot { background:#30D158; }
-  .big { background:#000; border:1px solid var(--line); border-radius:14px; text-align:center; padding:18px 8px 14px; margin-bottom:12px; }
+  .big { background:#000; border:1px solid var(--line); text-align:center; padding:18px 8px 14px; margin-bottom:12px; }
   .time { font:700 clamp(56px, 19vw, 120px)/1 Bahnschrift, "Segoe UI", sans-serif; font-variant-numeric:tabular-nums; letter-spacing:1px; }
   .sub { color:var(--dim); margin-top:6px; font-size:13px; }
   .grid { display:grid; gap:8px; margin-bottom:10px; }
   .g4 { grid-template-columns:repeat(4, 1fr); } .g6 { grid-template-columns:repeat(6, 1fr); } .g2 { grid-template-columns:1fr 1fr; }
-  button { font:600 15px "Segoe UI", sans-serif; color:var(--text); background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 4px; touch-action:manipulation; }
+  button { font:600 15px "Segoe UI", sans-serif; color:var(--text); background:var(--card); border:1px solid var(--line); padding:14px 4px; touch-action:manipulation; }
   button:active { filter:brightness(1.5); }
   .start { background:#1F7A33; border-color:#2BD94A; } .pause { background:#8A6D00; border-color:#FFD000; color:#fff; }
   .stop { background:#8A1A1A; border-color:#FF2A2A; }
-  h3 { font-size:11px; letter-spacing:.08em; color:var(--dim); margin:16px 2px 8px; }
-  .row { display:flex; gap:8px; } .row input { flex:1; min-width:0; background:#121215; border:1px solid var(--line); border-radius:10px; color:var(--text); font:600 16px "Segoe UI"; padding:12px; }
+  h3 { font-size:16px; margin:20px 2px 8px; } h3 b { float:right; font-variant-numeric:tabular-nums; }
+  .row { display:flex; gap:8px; } .row input { flex:1; min-width:0; background:#121215; border:1px solid var(--line); color:var(--text); font:600 16px "Segoe UI"; padding:12px; }
   .small { font-size:13px; color:var(--dim); text-align:center; margin-top:8px; }
 </style>
 </head>
 <body>
-<header><b>Timer+</b><span id="conn"><i class="dot"></i>connecting…</span></header>
+<header><b>Speaker timer</b><span id="conn"><i class="dot"></i>connecting…</span></header>
 
 <div class="big"><div class="time" id="time">--:--</div><div class="sub" id="sub">&nbsp;</div></div>
 
@@ -39,11 +39,11 @@
   <button onclick="cmd('timer','reset')">Reset</button>
 </div>
 
-<h3>SET</h3>
+<h3>Set</h3>
 <div class="grid g4" id="presets"></div>
 <div class="row"><input id="custom" placeholder="mm:ss, or minutes" inputmode="text"><button style="padding:0 18px" onclick="setCustom()">Set</button></div>
 
-<h3>ADD / REMOVE MINUTES</h3>
+<h3>Add or remove minutes</h3>
 <div class="grid g6">
   <button onclick="adj(60)">+1</button><button onclick="adj(300)">+5</button><button onclick="adj(600)">+10</button>
   <button onclick="adj(900)">+15</button><button onclick="adj(1800)">+30</button><button onclick="adj(3600)">+60</button>
@@ -67,25 +67,34 @@ function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 function cmd(t, c, extra) { send(Object.assign({ t, cmd: c }, extra || {})); }
 function adj(s) { cmd('timer', 'adjust', { seconds: s }); }
 function setCustom() { const v = $('custom').value.trim(); if (v) cmd('timer', 'set', { time: v }); }
-let lastPresets = '';
+let lastPresets = '', lastList = '';
 function draw() {
   const tm = st.timer;
   $('time').textContent = tm.text; $('time').style.color = tm.color;
-  const label = { running: 'Running', paused: 'Paused', stopped: 'Ready', over: 'Over time', 'over-paused': 'Over time · paused' }[tm.state] || tm.state;
-  $('sub').textContent = `${label} · set to ${tm.durationText}`;
+  const label = { running: 'Running', paused: 'Paused', stopped: 'Ready', over: 'Over time', 'over-paused': 'Over time, paused' }[tm.state] || tm.state;
+  $('sub').textContent = `${label}, set to ${tm.durationText}`;
   const p = JSON.stringify(st.presets);
   if (p !== lastPresets) {
     lastPresets = p;
     $('presets').innerHTML = st.presets.map(m => `<button onclick="cmd('timer','set',{minutes:${m}})">${m} min</button>`).join('');
   }
-  let x = '';
-  if (st.enabled.countup || st.enabled.production)
-    x += `<h3>COUNT UP · <span id="cuText"></span></h3><div class="grid g4"><button class="start" onclick="cmd('countup','start')">Start</button><button class="pause" onclick="cmd('countup','pause')">Pause</button><button onclick="cmd('countup','reset')">Reset</button><button class="stop" onclick="cmd('countup','stop')">Stop</button></div>`;
-  if (st.enabled.totime)
-    x += `<h3>COUNTDOWN TO ${st.totime.target} · <span id="ttText"></span></h3><div class="row"><input id="target" placeholder="19:30"><button style="padding:0 18px" onclick="cmd('totime','target',{time:$('target').value})">Set</button></div>`;
-  if ($('extra').dataset.html !== x) { $('extra').innerHTML = x; $('extra').dataset.html = x; }
-  if ($('cuText')) $('cuText').textContent = st.countup.text;
-  if ($('ttText')) $('ttText').textContent = st.totime.text;
+  // one block per added timer, rebuilt only when the list itself changes (so a half-typed time isn't lost)
+  const list = JSON.stringify(st.timers.map(t => [t.id, t.name, t.mode, t.target]));
+  if (list !== lastList) {
+    lastList = list;
+    $('extra').replaceChildren(...st.timers.map(t => {
+      const d = document.createElement('div');
+      d.innerHTML = t.mode === 'totime'
+        ? `<h3></h3><div class="row"><input placeholder="${t.target}"><button data-c="target" style="padding:0 18px">Set</button></div>`
+        : `<h3></h3><div class="grid g4"><button class="start" data-c="start">Start</button><button class="pause" data-c="pause">Pause</button><button data-c="reset">Reset</button><button class="stop" data-c="stop">Stop</button></div>`
+          + (t.mode === 'down' ? `<div class="row"><input placeholder="mm:ss, or minutes"><button data-c="set" style="padding:0 18px">Set</button></div>` : '');
+      d.querySelector('h3').innerHTML = '<span></span> <b></b>';
+      d.querySelector('h3 span').textContent = t.mode === 'totime' ? `${t.name}, ${t.target}` : t.name;   // names are typed by people: text, never HTML
+      d.querySelectorAll('button').forEach(b => b.onclick = () => { const i = d.querySelector('input'), c = b.dataset.c; if ((c !== 'set' && c !== 'target') || i.value.trim()) cmd('custom', c, { id: t.id, time: i ? i.value.trim() : undefined }); });
+      return d;
+    }));
+  }
+  st.timers.forEach((t, n) => { const b = $('extra').children[n].querySelector('h3 b'); b.textContent = t.text; b.style.color = t.color; });
   $('tod').textContent = st.tod.text;
 }
 connect();

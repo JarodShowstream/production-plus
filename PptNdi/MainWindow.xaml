@@ -8,7 +8,6 @@
 
     <Window.Resources>
         <Style x:Key="Badge" TargetType="Border">
-            <Setter Property="CornerRadius" Value="10"/>
             <Setter Property="Background" Value="{StaticResource Ctl}"/>
             <Setter Property="Padding" Value="9,3"/>
             <Setter Property="VerticalAlignment" Value="Top"/>
@@ -18,7 +17,7 @@
             <Setter Property="FontWeight" Value="SemiBold"/>
         </Style>
         <Style x:Key="OutKind" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="10.5"/>
+            <Setter Property="FontSize" Value="12"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Foreground" Value="{StaticResource Dim}"/>
         </Style>
@@ -54,13 +53,13 @@
         <DockPanel Grid.ColumnSpan="3" Margin="0,0,0,16">
             <Image DockPanel.Dock="Left" Source="Assets/pptplus_256.png" Width="44" Height="44" Margin="0,0,14,0" RenderOptions.BitmapScalingMode="HighQuality"/>
             <StackPanel DockPanel.Dock="Left">
-                <TextBlock Text="PPT+" Style="{StaticResource H1}" FontSize="22"/>
-                <TextBlock Text="Slide · Next · Notes · Teleprompter over NDI" Foreground="{StaticResource Dim}" FontSize="12"/>
+                <TextBlock Text="PPT+" Style="{StaticResource H1}" FontSize="30"/>
+                <TextBlock Text="Slide, next slide, notes and teleprompter over NDI" Foreground="{StaticResource Dim}" FontSize="12"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-            <th:ThemeToggle Margin="0,0,16,0" VerticalAlignment="Center"/>
+            <StackPanel Orientation="Horizontal" Margin="0,0,16,0" VerticalAlignment="Center"><th:SettingsMenu App="PPT+" Folder="PptNdi"/><th:ThemeToggle/></StackPanel>
             <Rectangle Width="59.7" Height="22" Opacity="0.55" Fill="{StaticResource Text}" Margin="0,0,18,0" VerticalAlignment="Center"><Rectangle.OpacityMask><ImageBrush ImageSource="Assets/showstream-white.png" Stretch="Uniform"/></Rectangle.OpacityMask></Rectangle>
-            <Border x:Name="PptPill" VerticalAlignment="Center" CornerRadius="16" Padding="14,7"
+            <Border x:Name="PptPill" VerticalAlignment="Center" Padding="14,7"
                     Background="{StaticResource Chip}" BorderBrush="{StaticResource Line}" BorderThickness="1">
                 <StackPanel Orientation="Horizontal">
                     <Ellipse x:Name="PptDot" Width="9" Height="9" Fill="{StaticResource Idle}" Margin="0,0,9,0"/>
@@ -73,14 +72,14 @@
         <!-- ===== Left: live status + remote ===== -->
         <ScrollViewer Grid.Row="1" Grid.Column="0" VerticalScrollBarVisibility="Auto">
             <StackPanel>
-                <TextBlock Text="LIVE OUTPUTS" Style="{StaticResource Section}"/>
+                <TextBlock Text="Live outputs" Style="{StaticResource Section}" Margin="0,0,0,8"/>
 
                 <Border Style="{StaticResource CardStyle}" Padding="14">
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <Ellipse x:Name="SlideDot" Style="{StaticResource Dot}"/>
                         <StackPanel Grid.Column="1">
-                            <TextBlock Text="CURRENT SLIDE · VIDEO + AUDIO" Style="{StaticResource OutKind}"/>
+                            <TextBlock Text="Current slide, video and audio" Style="{StaticResource OutKind}"/>
                             <TextBlock x:Name="SlideTitle" Style="{StaticResource OutTitle}" Margin="0,2,0,0"/>
                             <TextBlock x:Name="SlideDetail" Style="{StaticResource Hint}" Margin="0,3,0,0"/>
                             <DockPanel Margin="0,8,0,0">
@@ -97,7 +96,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <Ellipse x:Name="NextDot" Style="{StaticResource Dot}"/>
                         <StackPanel Grid.Column="1">
-                            <TextBlock Text="NEXT SLIDE" Style="{StaticResource OutKind}"/>
+                            <TextBlock Text="Next slide" Style="{StaticResource OutKind}"/>
                             <TextBlock x:Name="NextTitle" Style="{StaticResource OutTitle}" Margin="0,2,0,0"/>
                             <TextBlock x:Name="NextDetail" Style="{StaticResource Hint}" Margin="0,3,0,0"/>
                         </StackPanel>
@@ -110,7 +109,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <Ellipse x:Name="NotesDot" Style="{StaticResource Dot}"/>
                         <StackPanel Grid.Column="1">
-                            <TextBlock Text="NOTES" Style="{StaticResource OutKind}"/>
+                            <TextBlock Text="Notes" Style="{StaticResource OutKind}"/>
                             <TextBlock x:Name="NotesTitle" Style="{StaticResource OutTitle}" Margin="0,2,0,0"/>
                             <TextBlock x:Name="NotesDetail" Style="{StaticResource Hint}" Margin="0,3,0,0"/>
                         </StackPanel>
@@ -123,7 +122,7 @@
                         <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                         <Ellipse x:Name="TpDot" Style="{StaticResource Dot}"/>
                         <StackPanel Grid.Column="1">
-                            <TextBlock Text="TELEPROMPTER" Style="{StaticResource OutKind}"/>
+                            <TextBlock Text="Teleprompter" Style="{StaticResource OutKind}"/>
                             <TextBlock x:Name="TpTitle" Style="{StaticResource OutTitle}" Margin="0,2,0,0"/>
                             <TextBlock x:Name="TpDetail" Style="{StaticResource Hint}" Margin="0,3,0,0"/>
                         </StackPanel>
@@ -135,7 +134,7 @@
                     <TextBlock x:Name="ErrorText" Foreground="{StaticResource ErrText}" TextWrapping="Wrap"/>
                 </Border>
 
-                <TextBlock Text="NOTES REMOTE" Style="{StaticResource Section}" Margin="0,8,0,8"/>
+                <TextBlock Text="Web remote" Style="{StaticResource Section}" Margin="0,14,0,8"/>
                 <Border Style="{StaticResource CardStyle}">
                     <StackPanel>
                         <TextBlock Text="Open on any PC, phone or tablet on this network" Style="{StaticResource Hint}"/>
@@ -154,7 +153,7 @@
                                     <ComboBox x:Name="RemoteIp" Width="150" SelectionChanged="RemoteIp_Changed"/>
                                 </StackPanel>
                             </StackPanel>
-                            <Border Grid.Column="1" Background="White" CornerRadius="10" Padding="6" Margin="12,0,0,0" VerticalAlignment="Top">
+                            <Border Grid.Column="1" Background="White" Padding="6" Margin="12,0,0,0" VerticalAlignment="Top">
                                 <Image x:Name="QrImage" Width="112" Height="112" RenderOptions.BitmapScalingMode="NearestNeighbor" ToolTip="Scan with a phone camera"/>
                             </Border>
                         </Grid>
@@ -175,10 +174,10 @@
                         <Border Style="{StaticResource CardStyle}" Padding="12">
                             <StackPanel>
                                 <DockPanel Margin="4,0,4,10">
-                                    <TextBlock Text="LIVE PREVIEW · NOTES" Style="{StaticResource Section}" Margin="0"/>
+                                    <TextBlock Text="Notes preview" Style="{StaticResource Section}" Margin="0"/>
                                     <TextBlock Text="current slide's notes" Style="{StaticResource Hint}" HorizontalAlignment="Right"/>
                                 </DockPanel>
-                                <Border CornerRadius="8" BorderBrush="{StaticResource Line}" BorderThickness="1" ClipToBounds="True" HorizontalAlignment="Center">
+                                <Border BorderBrush="{StaticResource Line}" BorderThickness="1" ClipToBounds="True" HorizontalAlignment="Center">
                                     <Viewbox Stretch="Uniform" MaxHeight="300">
                                         <Grid x:Name="NotesPrevRoot" Width="1920" Height="1080" Background="Black" ClipToBounds="True">
                                             <DockPanel x:Name="NotesPrevPanel">
@@ -196,12 +195,11 @@
                         </Border>
 
                         <Border Style="{StaticResource CardStyle}">
+                            <StackPanel>
+                            <TextBlock Text="Text" Style="{StaticResource Section}" Margin="0,0,0,10"/>
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="46"/><RowDefinition Height="40"/><RowDefinition Height="40"/><RowDefinition Height="40"/>
-                                    <RowDefinition Height="46"/><RowDefinition Height="46"/><RowDefinition Height="Auto"/>
-                                </Grid.RowDefinitions>
+                                <Grid.RowDefinitions><RowDefinition Height="46"/><RowDefinition Height="40"/><RowDefinition Height="40"/><RowDefinition Height="40"/></Grid.RowDefinitions>
                                 <TextBlock Text="Font" Style="{StaticResource Label}"/>
                                 <ComboBox x:Name="NotesFont" Grid.Column="1" SelectionChanged="Style_Changed" VerticalAlignment="Center">
                                     <ComboBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ComboBox.ItemsPanel>
@@ -225,16 +223,26 @@
                                     <TextBlock x:Name="MarginVal" DockPanel.Dock="Right" Style="{StaticResource ValueLabel}"/>
                                     <Slider x:Name="NotesMargin" Minimum="0" Maximum="400" ValueChanged="Style_Changed" VerticalAlignment="Center"/>
                                 </DockPanel>
-                                <TextBlock Grid.Row="4" Text="Text colour" Style="{StaticResource Label}"/>
-                                <c:ColorPicker x:Name="NotesTextColor" Grid.Row="4" Grid.Column="1" VerticalAlignment="Center" ColorChanged="Style_Changed"/>
-                                <TextBlock Grid.Row="5" Text="Background" Style="{StaticResource Label}"/>
-                                <c:ColorPicker x:Name="NotesBackColor" Grid.Row="5" Grid.Column="1" VerticalAlignment="Center" ColorChanged="Style_Changed"/>
-                                <WrapPanel Grid.Row="6" Grid.ColumnSpan="2" Margin="0,10,0,0">
-                                    <CheckBox x:Name="NotesHeader" Content="Header (slide # + clock)" Click="Style_Changed"/>
+                            </Grid>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CardStyle}">
+                            <StackPanel>
+                            <TextBlock Text="Colours and extras" Style="{StaticResource Section}" Margin="0,0,0,10"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition Height="46"/><RowDefinition Height="46"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                <TextBlock Text="Text" Style="{StaticResource Label}"/>
+                                <c:ColorPicker x:Name="NotesTextColor" Grid.Column="1" VerticalAlignment="Center" ColorChanged="Style_Changed"/>
+                                <TextBlock Grid.Row="1" Text="Background" Style="{StaticResource Label}"/>
+                                <c:ColorPicker x:Name="NotesBackColor" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" ColorChanged="Style_Changed"/>
+                                <WrapPanel Grid.Row="2" Grid.ColumnSpan="2" Margin="0,10,0,0">
+                                    <CheckBox x:Name="NotesHeader" Content="Slide number and clock on top" Click="Style_Changed"/>
                                     <CheckBox x:Name="NotesScrollbar" Content="Scroll bar" Click="Style_Changed"/>
                                     <CheckBox x:Name="NotesResetOnSlide" Content="Back to top on slide change" Click="Style_Changed"/>
                                 </WrapPanel>
                             </Grid>
+                            </StackPanel>
                         </Border>
 
                         <Border Style="{StaticResource CardStyle}">
@@ -258,10 +266,10 @@
                         <Border Style="{StaticResource CardStyle}" Padding="12">
                             <StackPanel>
                                 <DockPanel Margin="4,0,4,10">
-                                    <TextBlock Text="LIVE PREVIEW · TELEPROMPTER" Style="{StaticResource Section}" Margin="0"/>
+                                    <TextBlock Text="Teleprompter preview" Style="{StaticResource Section}" Margin="0"/>
                                     <TextBlock Text="as it leaves the NDI feed" Style="{StaticResource Hint}" HorizontalAlignment="Right"/>
                                 </DockPanel>
-                                <Border CornerRadius="8" BorderBrush="{StaticResource Line}" BorderThickness="1" ClipToBounds="True" HorizontalAlignment="Center">
+                                <Border BorderBrush="{StaticResource Line}" BorderThickness="1" ClipToBounds="True" HorizontalAlignment="Center">
                                     <Viewbox Stretch="Uniform" MaxHeight="300">
                                         <Grid x:Name="TpPrevRoot" Width="1920" Height="1080" Background="Black" ClipToBounds="True" RenderTransformOrigin="0.5,0.5">
                                             <Grid.RenderTransform><ScaleTransform x:Name="TpPrevFlip"/></Grid.RenderTransform>
@@ -296,13 +304,20 @@
                                            Text="Flips, side margin and colours here only affect the Teleprompter NDI source. It shares font, text size and scroll position with Notes, so the remote's prompter mode drives both."/>
                             </Grid>
                         </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <TabItem Header="Voice follow">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
                         <Border Style="{StaticResource CardStyle}">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto"/><RowDefinition Height="46"/><RowDefinition Height="46"/><RowDefinition Height="46"/><RowDefinition Height="40"/><RowDefinition Height="40"/><RowDefinition Height="40"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                                 </Grid.RowDefinitions>
-                                <TextBlock Grid.ColumnSpan="2" Text="VOICE FOLLOW · SCROLL WITH THE SPEAKER" Style="{StaticResource Section}"/>
+                                <TextBlock Grid.ColumnSpan="2" Text="Scroll with the speaker" Style="{StaticResource Section}"/>
                                 <CheckBox x:Name="VoiceEnabled" Grid.Row="1" Grid.ColumnSpan="2" Content="Follow the speaker&#39;s voice (Notes + Teleprompter)" Click="Voice_Changed"/>
                                 <TextBlock Grid.Row="2" Text="Mode" Style="{StaticResource Label}"/>
                                 <ComboBox x:Name="VoiceMode" Grid.Row="2" Grid.Column="1" VerticalAlignment="Center" SelectionChanged="Voice_Changed">
@@ -335,20 +350,50 @@
                                     <ProgressBar x:Name="VoiceMeter" Height="6" Maximum="1" Foreground="{StaticResource Live}" Margin="12,0,0,0"/>
                                 </DockPanel>
                                 <TextBlock Grid.Row="8" Grid.ColumnSpan="2" Style="{StaticResource Hint}" Margin="0,10,0,0"
-                                           Text="Follow the words: offline Whisper speech-to-text listens to the presenter and the text only moves when what they say matches the script at or above the match accuracy; the current line sits at the yellow arrow. Ad-libs and silence leave the text where it is. Pick the presenter&#39;s mic from any machine as an NDI source (vMix, OBS, NDI Tools, an audio-to-NDI box), or a local input. The text moves while they talk, matches their speaking rate, and stops when they pause. You can still nudge the scroll by hand at any time."/>
+                                           Text="Follow the words: the text moves only when what the presenter says matches the script, with the current line at the yellow arrow. Ad-libs and silence leave it where it is.&#10;Follow the pace: the text moves while they talk, at their speed, and stops when they pause.&#10;The mic can be an NDI source from any machine or a local input. You can nudge the scroll by hand at any time."/>
                             </Grid>
                         </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
 
-            <!-- OUTPUTS -->
-            <TabItem Header="Outputs &amp; audio">
+            <TabItem Header="Show folder">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel>
                         <Border Style="{StaticResource CardStyle}">
                             <StackPanel>
-                                <TextBlock Text="NDI SOURCES" Style="{StaticResource Section}"/>
+                                <TextBlock Text="Decks the remote can open" Style="{StaticResource Section}" Margin="0,0,0,10"/>
+                                <TextBlock Style="{StaticResource Hint}" Text="The web remote and Sentry+ can open, present and close the PowerPoint files in this one folder. The folder and the key can only be changed on this PC."/>
+                                <TextBlock x:Name="DeckFolder" TextWrapping="Wrap" FontSize="15" Margin="0,12,0,10"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="Choose folder…" Click="DeckFolder_Click"/>
+                                    <Button x:Name="DeckFolderClear" Content="Clear" Margin="8,0,0,0" Click="DeckFolderClear_Click"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="Key" Style="{StaticResource Section}" Margin="0,0,0,10"/>
+                                <TextBlock x:Name="DeckKeyState" Style="{StaticResource Hint}" Margin="0,0,0,10"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <PasswordBox x:Name="DeckKey" Width="160" Padding="8,6" VerticalContentAlignment="Center" Background="{StaticResource InputBg}"
+                                                 Foreground="{StaticResource Text}" CaretBrush="{StaticResource Text}" BorderBrush="{StaticResource Line}" ToolTip="New key"/>
+                                    <Button Content="Set key" Margin="8,0,0,0" Click="DeckKeySet_Click"/>
+                                    <Button x:Name="DeckKeyRemove" Content="Remove key" Margin="8,0,0,0" Click="DeckKeyRemove_Click"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- OUTPUTS -->
+            <TabItem Header="Outputs and audio">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <Border Style="{StaticResource CardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="NDI sources" Style="{StaticResource Section}"/>
                                 <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions><RowDefinition Height="44"/><RowDefinition Height="44"/><RowDefinition Height="44"/><RowDefinition Height="44"/></Grid.RowDefinitions>
@@ -366,15 +411,15 @@
 
                         <Border Style="{StaticResource CardStyle}">
                             <StackPanel>
-                                <TextBlock Text="VIDEO" Style="{StaticResource Section}"/>
+                                <TextBlock Text="Video" Style="{StaticResource Section}"/>
                                 <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions><RowDefinition Height="44"/><RowDefinition Height="44"/><RowDefinition Height="44"/></Grid.RowDefinitions>
                                     <TextBlock Text="Slide capture frame rate" Style="{StaticResource Label}"/>
                                     <ComboBox x:Name="SlideFps" Grid.Column="1" VerticalAlignment="Center"/>
-                                    <TextBlock Grid.Row="1" Text="Next / Notes / Prompter frame rate" Style="{StaticResource Label}"/>
+                                    <TextBlock Grid.Row="1" Text="Other feeds, frame rate" Style="{StaticResource Label}"/>
                                     <ComboBox x:Name="StaticFps" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center"/>
-                                    <TextBlock Grid.Row="2" Text="Next / Notes / Prompter resolution" Style="{StaticResource Label}"/>
+                                    <TextBlock Grid.Row="2" Text="Other feeds, resolution" Style="{StaticResource Label}"/>
                                     <ComboBox x:Name="OutputRes" Grid.Row="2" Grid.Column="1" VerticalAlignment="Center"/>
                                 </Grid>
                             </StackPanel>
@@ -382,7 +427,7 @@
 
                         <Border Style="{StaticResource CardStyle}">
                             <StackPanel>
-                                <TextBlock Text="AUDIO" Style="{StaticResource Section}"/>
+                                <TextBlock Text="Audio" Style="{StaticResource Section}"/>
                                 <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                     <CheckBox x:Name="AudioEnabled" Content="Send audio with Slide"/>
@@ -395,7 +440,7 @@
 
                         <Border Style="{StaticResource CardStyle}">
                             <StackPanel>
-                                <TextBlock Text="REMOTE" Style="{StaticResource Section}"/>
+                                <TextBlock Text="Web remote" Style="{StaticResource Section}"/>
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="Web control port" Style="{StaticResource Label}" Width="230"/>
                                     <TextBox x:Name="RemotePort" Width="90"/>
@@ -404,7 +449,7 @@
                         </Border>
 
                         <DockPanel Margin="0,4,0,8">
-                            <Button x:Name="ApplyBtn" DockPanel.Dock="Right" Content="Apply &amp; restart outputs" Style="{StaticResource AccentButton}"
+                            <Button x:Name="ApplyBtn" DockPanel.Dock="Right" Content="Apply and restart outputs" Style="{StaticResource AccentButton}"
                                     Padding="20,10" Click="Apply_Click"/>
                             <TextBlock Style="{StaticResource Hint}" Margin="0,0,16,0"
                                        Text="Changes on this tab take effect when outputs restart (receivers reconnect automatically)."/>

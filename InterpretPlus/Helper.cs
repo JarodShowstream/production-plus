@@ -19,7 +19,7 @@ public sealed class Helper
     public const string DefaultUrl = "https://showstream.ca/wp-json/interpretplus/v1";
     const string Callback = "http://localhost:9094/zoom/callback";
     static readonly byte[] Entropy = Encoding.UTF8.GetBytes("InterpretPlus.signin");
-    static string SavedPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "InterpretPlus", "signin.dat");
+    static string SavedPath => Path.Combine(Settings.Dir, "signin.dat");
 
     readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(20) };
     readonly SemaphoreSlim _lock = new(1, 1);

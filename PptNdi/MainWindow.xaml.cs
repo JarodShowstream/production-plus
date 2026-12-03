@@ -112,12 +112,46 @@ public partial class MainWindow : Window, IAppHost
 
         RefreshVoiceSources();
         LoadUi();
+        ShowDeckConfig();
         _timer.Tick += (_, _) => RefreshStatus();
         _applyTimer.Tick += (_, _) => { _applyTimer.Stop(); _engine?.Notes?.ApplyStyle(_s); _s.Save(); };
         SourceInitialized += (_, _) => UseDarkTitleBar();
         Loaded += async (_, _) => await StartEngine();
         Closing += OnClosing;
     }
+
+    // ---------------- remote open/close: folder and key (this PC only) ----------------
+    private void ShowDeckConfig()
+    {
+        var d = DeckConfig.Current;
+        DeckFolder.Text = d.Folder.Length > 0 ? d.Folder : "No show folder set: decks can't be opened remotely.";
+        DeckFolderClear.IsEnabled = d.Folder.Length > 0;
+        DeckKeyState.Text = d.NeedsKey ? "Key is on: opening and closing needs it." : "No key: anyone on this network can open and close decks.";
+        DeckKeyRemove.IsEnabled = d.NeedsKey;
+    }
+
+    private void SaveDeckConfig()
+    {
+        try { DeckConfig.Current.Save(); }
+        catch (Exception ex) { MessageBox.Show(this, "Couldn't save:\n" + ex.Message, "PPT+", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        ShowDeckConfig();
+    }
+
+    private void DeckFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "Folder with the decks for this show" };
+        if (Directory.Exists(DeckConfig.Current.Folder)) dlg.InitialDirectory = DeckConfig.Current.Folder;
+        if (dlg.ShowDialog(this) != true) return;
+        DeckConfig.Current.Folder = dlg.FolderName;
+        SaveDeckConfig();
+    }
+    private void DeckFolderClear_Click(object sender, RoutedEventArgs e) { DeckConfig.Current.Folder = ""; SaveDeckConfig(); }
+    private void DeckKeySet_Click(object sender, RoutedEventArgs e)
+    {
+        if (DeckKey.Password.Length == 0) return;
+        DeckConfig.Current.SetKey(DeckKey.Password); DeckKey.Clear(); SaveDeckConfig();
+    }
+    private void DeckKeyRemove_Click(object sender, RoutedEventArgs e) { DeckConfig.Current.SetKey(""); SaveDeckConfig(); }
 
     // ---------------- settings <-> UI ----------------
     private void LoadUi()
@@ -389,8 +423,8 @@ public partial class MainWindow : Window, IAppHost
         _cards.Clear();
         var snap = e.Monitor.Snapshot;
         PptStatus.Text = !snap.Running ? "PowerPoint not running"
-            : snap.InShow ? (snap.ShowEnded ? "Slide show · end screen" : $"Slide show · {snap.SlideIndex} / {snap.SlideCount}")
-            : snap.SlideCount > 0 ? $"Editing · slide {snap.SlideIndex} / {snap.SlideCount}"
+            : snap.InShow ? (snap.ShowEnded ? "Slide show, end screen" : $"Slide show, {snap.SlideIndex} / {snap.SlideCount}")
+            : snap.SlideCount > 0 ? $"Editing, slide {snap.SlideIndex} / {snap.SlideCount}"
             : "No presentation open";
         PptDot.Fill = !snap.Running ? IdleBrush : snap.InShow ? LiveBrush : WarnBrush;
 
@@ -398,7 +432,7 @@ public partial class MainWindow : Window, IAppHost
         so?.UpdateStats();
         SetCard(SlideDot, SlideTitle, SlideDetail, SlideRx, so != null, e.Settings.SlideName,
             so == null ? "" : snap.InShow
-                ? $"{so.CaptureInfo} · NDI {e.Settings.SlideFps} fps · screen changes {so.CaptureFps:0}/s\nAudio: {so.AudioInfo}"
+                ? $"{so.CaptureInfo}, NDI {e.Settings.SlideFps} fps, screen changes {so.CaptureFps:0}/s\nAudio: {so.AudioInfo}"
                 : $"Waiting for slide show (sending black)\nAudio: {so.AudioInfo}",
             so?.Connections ?? 0, snap.InShow);
         AudioMeter.Value = so == null ? 0 : Math.Min(1, so.AudioPeak);
@@ -409,9 +443,9 @@ public partial class MainWindow : Window, IAppHost
         var no = e.Notes;
         var st = no?.Status;
         string pos = st == null ? "" : st.MaxScroll > 0 ? $"{100 * st.Scroll / st.MaxScroll:0}% scrolled" : "fits on screen";
-        string notesTxt = st == null ? "" : !st.HasNotes ? "No notes on this slide" : $"{st.FontSize:0}px · {pos}" + (st.AutoPlaying ? $" · auto {st.AutoSpeed:0} px/s" : "");
+        string notesTxt = st == null ? "" : !st.HasNotes ? "No notes on this slide" : $"{st.FontSize:0}px, {pos}" + (st.AutoPlaying ? $", auto {st.AutoSpeed:0} px/s" : "");
         SetCard(NotesDot, NotesTitle, NotesDetail, NotesRx, no?.HasNotesFeed == true, e.Settings.NotesName, notesTxt, no?.NotesConnections ?? 0, snap.Running);
-        string tpTxt = st == null ? "" : $"{notesTxt}\n" + (st.FlipH || st.FlipV ? $"Flipped {(st.FlipH ? "H" : "")}{(st.FlipV ? "V" : "")}" : "Not flipped") + $" · side margin {st.PrompterMargin:0}px";
+        string tpTxt = st == null ? "" : $"{notesTxt}\n" + (st.FlipH || st.FlipV ? $"Flipped {(st.FlipH ? "H" : "")}{(st.FlipV ? "V" : "")}" : "Not flipped") + $", side margin {st.PrompterMargin:0}px";
         SetCard(TpDot, TpTitle, TpDetail, TpRx, no?.HasPrompterFeed == true, e.Settings.PrompterName, tpTxt, no?.PrompterConnections ?? 0, snap.Running);
 
         // keep the voice source list fresh (NDI sources come and go)
@@ -438,7 +472,7 @@ public partial class MainWindow : Window, IAppHost
             t = "appStatus",
             ppt = new { text = PptStatus.Text, state = !snap.Running ? "off" : snap.InShow ? "live" : "edit" },
             outputs = _cards.ToArray(),
-            kinds = new[] { "Current slide · video + audio", "Next slide", "Notes", "Teleprompter" },
+            kinds = new[] { "Current slide, video + audio", "Next slide", "Notes", "Teleprompter" },
             audioPeak = Math.Round(so?.AudioPeak ?? 0, 3),
             remoteClients = e.Remote?.ClientCount ?? 0,
             voice = new { on = _s.VoiceFollowEnabled, status = VoiceStatus.Text, speaking = vf?.Speaking ?? false, wpm = Math.Round(vf?.Wpm ?? 0), level = Math.Round(vf?.LevelDb ?? -90, 1), hasAudio = vf?.HasAudio ?? false },

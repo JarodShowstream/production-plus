@@ -4,7 +4,6 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
-using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Navigation;
@@ -16,96 +15,132 @@ namespace ProductionPlus;
 /// <summary>Launcher for the Production+ suite: open or switch to PPT+, Placeholder+, Prompt+, Timer+, Interpret+ and Captions+.</summary>
 public partial class MainWindow : Window
 {
-    private sealed record AppInfo(string Name, string Exe, string Logo, string Accent, string Tagline, string Detail);
-
-    private static readonly AppInfo[] Apps =
+    private sealed class Row
     {
-        new("PPT+", "PptNdi.exe", "pptplus_256.png", "#F2306F", "PowerPoint presenter view over NDI",
-            "Current slide (with audio), next slide, speaker notes and a mirrored teleprompter feed, plus a web remote."),
-        new("Placeholder+", "PlaceholderPlus.exe", "placeholderplus_256.png", "#3B5BFF", "Camera placeholders & test signal",
-            "CAM 1–12 stand-in feeds and colour bars with line-up tone, at almost no network bandwidth."),
-        new("Prompt+", "PromptPlus.exe", "promptplus_256.png", "#13B57A", "Script prompter with voice follow",
-            "Write or import scripts, prompt with mirror and DSM feeds, and let offline Whisper follow the presenter."),
-        new("Timer+", "TimerPlus.exe", "timerplus_256.png", "#FF8A1F", "NDI timers & clocks for overlays",
-            "Countdown that runs into +over time, with transparent feeds, colour warnings and Companion control."),
-        new("Interpret+", "InterpretPlus.exe", "interpretplus_256.png", "#9B6BFF", "English ⇄ French interpretation",
-            "Live EN/FR interpreter channels for Zoom: passthrough plus spoken translation, transcript and solo bus."),
-        new("Captions+", "CaptionsPlus.exe", "captionsplus_256.png", "#14B4E6", "Live captions over NDI",
-            "Automatic, confirmed-word captions from your mixer: speaker names and colours, roll-up or pop-on, transparent feed."),
-    };
+        public required AppInfo App; public required Brush Accent, OnAccent; public required Image Logo; public required WrapPanel Feeds;
+        public required Button Go, Close; public required Border Back; public string Shown = "";
+    }
+    private readonly List<Row> _rows = new();
 
-    private sealed class Card { public required AppInfo App; public required Ellipse Dot; public required TextBlock State; public required Button Go; }
-    private readonly List<Card> _cards = new();
+    // feeds and receiver counts come from this PC's agent, which already reads them for Sentry+
+    private static readonly System.Net.Http.HttpClient Http = new() { Timeout = TimeSpan.FromMilliseconds(800) };
+    private AgentState? _state;
+    private bool _reading;
+
+    private async Task ReadAgent()
+    {
+        if (_reading) return;
+        _reading = true;
+        try { _state = System.Text.Json.JsonSerializer.Deserialize<AgentState>(await Http.GetStringAsync($"http://127.0.0.1:{Agent.Port}/api/agent"), Agent.Json); }
+        catch { _state = null; }       // no agent: the rows still say what is running
+        finally { _reading = false; }
+        Refresh();
+    }
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
 
     public MainWindow()
     {
         InitializeComponent();
-        foreach (var a in Apps) _cards.Add(BuildCard(a));
-        VersionText.Text = "Version " + Updater.Current.ToString(3) + " · Showstream";
+        foreach (var a in Suite.Apps) _rows.Add(BuildRow(a));
+        SentryHelp.Child = HowItWorks("sentry", "Sentry+");
+        VersionText.Text = "Version " + Updater.Current.ToString(3);
         Loaded += async (_, _) => await CheckForUpdate(quiet: true);
-        _timer.Tick += (_, _) => Refresh();
+        _timer.Tick += async (_, _) => { if (WindowState != WindowState.Minimized) await ReadAgent(); };
+        _ = ReadAgent();
         _timer.Start();
         Refresh();
-        SourceInitialized += (_, _) => DarkTitleBar();
         if (Environment.GetCommandLineArgs().Contains("--background")) { ShowActivated = false; WindowState = WindowState.Minimized; }
         if (Environment.GetCommandLineArgs().Contains("--noactivate")) ShowActivated = false;
     }
 
     private static Brush Hex(string h) { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(h)); b.Freeze(); return b; }
 
-    private Card BuildCard(AppInfo a)
+    private Row BuildRow(AppInfo a)
     {
         var accent = Hex(a.Accent);
-        var logo = new Image { Width = 64, Height = 64, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 12),
-            Source = new BitmapImage(new Uri($"pack://application:,,,/Assets/{a.Logo}")) };
+        Brush on = a.Accent == "#3B5BFF" ? Brushes.White : Hex("#0E0E11");
+        var logo = new Image { Width = 62, Height = 62, Margin = new Thickness(0, 0, 22, 0), Source = new BitmapImage(new Uri($"pack://application:,,,/Assets/{a.Logo}")) };
         RenderOptions.SetBitmapScalingMode(logo, BitmapScalingMode.HighQuality);
-        var name = new TextBlock { Text = a.Name, FontSize = 23, FontWeight = FontWeights.Bold, FontFamily = new FontFamily("Bahnschrift") };
-        var tag = new TextBlock { Text = a.Tagline, Foreground = accent, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 2, 0, 10) };
-        var detail = new TextBlock { Text = a.Detail, Style = (Style)FindResource("Hint"), FontSize = 12.5, LineHeight = 18 };
-        var dot = new Ellipse { Width = 9, Height = 9, Margin = new Thickness(0, 0, 8, 0), Fill = (Brush)FindResource("Idle") };
-        var state = new TextBlock { Foreground = (Brush)FindResource("Dim") };
-        var status = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
-        status.Children.Add(dot); status.Children.Add(state);
-        var go = new Button { Content = "Open", Padding = new Thickness(0, 10, 0, 10), FontSize = 14, FontWeight = FontWeights.SemiBold,
-            Style = (Style)FindResource("AccentButton"), Background = accent, BorderBrush = accent };
+
+        var name = new TextBlock { Text = a.Name, Style = (Style)FindResource("H1"), FontSize = 32 };
+        var title = new StackPanel { Orientation = Orientation.Horizontal, Children = { name } };
+        if (a.Wip) title.Children.Add(WipBadge(new Thickness(12, 0, 0, 0)));
+        var what = new StackPanel { Width = 290, VerticalAlignment = VerticalAlignment.Center, ToolTip = a.Detail,
+            Children = { title, new TextBlock { Text = a.Tagline, Foreground = (Brush)FindResource("Dim"), FontSize = 13.5 }, HowItWorks(a.Id, a.Name) } };
+
+        var feeds = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+        var go = new Button { FontSize = 16, FontFamily = new FontFamily("Bahnschrift"), Height = 46, BorderBrush = accent };
         go.Click += (_, _) => Launch(a);
+        var close = new Button { Content = "Close", FontSize = 15, FontFamily = new FontFamily("Bahnschrift"), Height = 46, Width = 78, Margin = new Thickness(2, 0, 0, 0) };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Width = 184, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0), Children = { go, close } };
 
-        var bottom = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom };
-        bottom.Children.Add(status); bottom.Children.Add(go);
-        var top = new StackPanel();
-        top.Children.Add(logo); top.Children.Add(name); top.Children.Add(tag); top.Children.Add(detail);
-        var grid = new Grid();
-        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        grid.Children.Add(top);
-        Grid.SetRow(bottom, 1); grid.Children.Add(bottom);
-
-        var card = new Border { Style = (Style)FindResource("CardStyle"), Padding = new Thickness(20), Margin = new Thickness(6, 0, 6, 12), Child = grid };
-        // thin accent line along the top of each card
-        var wrap = new Grid();
-        wrap.Children.Add(card);
-        wrap.Children.Add(new Border { Height = 3, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(18, 0, 18, 0), CornerRadius = new CornerRadius(2), Background = accent });
-        Cards.Children.Add(wrap);
-        return new Card { App = a, Dot = dot, State = state, Go = go };
+        var dock = new DockPanel { Margin = new Thickness(28, 0, 28, 0) };
+        DockPanel.SetDock(buttons, Dock.Right);
+        dock.Children.Add(buttons); dock.Children.Add(logo); dock.Children.Add(what); dock.Children.Add(feeds);
+        var row = new Row { App = a, Accent = accent, OnAccent = on, Logo = logo, Feeds = feeds, Go = go, Close = close,
+            Back = new Border { Margin = new Thickness(0, 0, 0, 2), Child = dock } };
+        close.Click += (_, _) => CloseApp(row);
+        Rack.Children.Add(row.Back);
+        return row;
     }
 
-    private static string ExePath(AppInfo a) => System.IO.Path.Combine(AppContext.BaseDirectory, a.Exe);
+    /// <summary>Link that plays the app's PHIL video (Videos\<id>.mp4, part of the install) in the PC's own video player.</summary>
+    private TextBlock HowItWorks(string id, string name)
+    {
+        var link = new Hyperlink(new Run("How it works")) { ToolTip = $"Play the {name} video (under a minute, with sound)" };
+        link.SetResourceReference(TextElement.ForegroundProperty, "Text");
+        link.Click += (_, _) => Try(() => Process.Start(new ProcessStartInfo(System.IO.Path.Combine(AppContext.BaseDirectory, "Videos", id + ".mp4")) { UseShellExecute = true }));
+        return new TextBlock { FontSize = 13.5, Margin = new Thickness(0, 4, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Inlines = { link } };
+    }
 
-    private static Process? Running(AppInfo a) =>
-        Process.GetProcessesByName(System.IO.Path.GetFileNameWithoutExtension(a.Exe)).FirstOrDefault();
+    /// <summary>An NDI feed: a ring in the app's colour, filled with the number of receivers when there are any.</summary>
+    private static FrameworkElement Socket(Row r, FeedState f)
+    {
+        bool live = f.Receivers > 0;
+        var ring = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), BorderThickness = new Thickness(live ? 0 : 3), BorderBrush = r.Accent, Background = live ? r.Accent : Brushes.Transparent,
+            Child = live ? new TextBlock { Text = f.Receivers.ToString(), FontFamily = new FontFamily("Bahnschrift"), FontWeight = FontWeights.Bold, FontSize = 15, Foreground = r.OnAccent, HorizontalAlignment = HorizontalAlignment.Center } : null };
+        var name = new TextBlock { Text = f.Name, FontSize = 13.5, TextWrapping = TextWrapping.Wrap, Width = 104, Margin = new Thickness(9, 0, 8, 0) };
+        return new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 0, 3), Children = { ring, name },
+            ToolTip = $"{f.Name}: " + (f.Receivers == 1 ? "1 receiver" : live ? $"{f.Receivers} receivers" : "nothing is receiving it") };
+    }
+
+    /// <summary>Muted amber "work in progress" tag (Suite.Apps, Wip: true).</summary>
+    public static Border WipBadge(Thickness margin) => new()
+    {
+        HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = margin, Padding = new Thickness(7, 2, 7, 2),
+        Background = Hex("#33C78A1E"), BorderBrush = Hex("#99C78A1E"), BorderThickness = new Thickness(1), ToolTip = "Work in progress",
+        Child = new TextBlock { Text = "WIP", FontSize = 10.5, FontWeight = FontWeights.Bold, Foreground = Hex("#C78A1E") }
+    };
+
+    private static string ExePath(AppInfo a) => a.Path;
+    private static Process? Running(AppInfo a) => a.Running();
 
     private void Refresh()
     {
-        foreach (var c in _cards)
+        foreach (var r in _rows)
         {
-            bool installed = System.IO.File.Exists(ExePath(c.App));
-            var p = Running(c.App);
-            c.Dot.Fill = (Brush)FindResource(p != null ? "Live" : installed ? "Idle" : "Bad");
-            c.State.Text = p != null ? "Running" : installed ? "Not running" : "Not installed";
-            c.Go.Content = p != null ? "Show window" : "Open";
-            c.Go.IsEnabled = installed || p != null;
+            bool installed = System.IO.File.Exists(ExePath(r.App));
+            var p = Running(r.App);
+            bool on = p != null;
             p?.Dispose();
+            r.Back.Background = (Brush)FindResource(on ? "Card" : "Deep");
+            r.Logo.Opacity = on ? 1 : 0.5;
+            r.Go.Content = on ? "Show" : "Open";
+            r.Go.IsEnabled = installed || on;
+            r.Go.Width = on ? 104 : 184;
+            r.Go.Background = on ? r.Accent : Brushes.Transparent;      // not running: an outline
+            r.Go.Foreground = on ? r.OnAccent : (Brush)FindResource("Text");
+            r.Close.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+
+            // the sockets: redrawn only when a feed or a count changes
+            var feeds = on ? _state?.Apps.FirstOrDefault(a => a.Id == r.App.Id)?.Feeds : null;
+            string shown = !on ? (installed ? "Not running" : "Not installed") : feeds is { Count: > 0 } ? string.Join("|", feeds.Select(f => f.Name + f.Receivers)) : "Running";
+            if (shown == r.Shown) continue;
+            r.Shown = shown;
+            r.Feeds.Children.Clear();
+            if (on && feeds is { Count: > 0 })
+                foreach (var f in feeds.Take(12)) r.Feeds.Children.Add(Socket(r, f));
+            else r.Feeds.Children.Add(new TextBlock { Text = shown, FontSize = 14, Foreground = (Brush)FindResource(on ? "Text" : "Dim") });
         }
         bool ndi = NdiInstalled();
         NdiDot.Fill = (Brush)FindResource(ndi ? "Live" : "Warn");
@@ -142,20 +177,26 @@ public partial class MainWindow : Window
         Refresh();
     }
 
+    private void CloseApp(Row r)
+    {
+        int rx = _state?.Apps.FirstOrDefault(a => a.Id == r.App.Id)?.Feeds?.Sum(f => f.Receivers) ?? 0;
+        if (MessageBox.Show(this, $"Close {r.App.Name}? Its NDI feeds stop" + (rx > 0 ? $", and {rx} receiver{(rx == 1 ? " is" : "s are")} using them." : "."),
+                            "Production+", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+        using var p = Running(r.App);
+        p?.CloseMainWindow();       // the same as its own X: it can still ask about unsaved work
+    }
+
+    private void ExportAll_Click(object sender, RoutedEventArgs e) => Try(() => ConfigBackup.Export(this));
+    private void ImportAll_Click(object sender, RoutedEventArgs e) => Try(() => ConfigBackup.Import(this));
+    private void Try(Action a) { try { a(); } catch (Exception ex) { MessageBox.Show(this, ex.Message, "Production+", MessageBoxButton.OK, MessageBoxImage.Warning); } }
+
+    private void Sentry_Click(object sender, RoutedEventArgs e) =>
+        Process.Start(new ProcessStartInfo(Environment.ProcessPath!, "--sentry") { WorkingDirectory = AppContext.BaseDirectory, UseShellExecute = true });
+
     private void Link_Navigate(object sender, RequestNavigateEventArgs e)
     {
         Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
         e.Handled = true;
-    }
-
-    [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
-    private void DarkTitleBar()
-    {
-        var h = new WindowInteropHelper(this).Handle;
-        int on = 1;
-        if (DwmSetWindowAttribute(h, 20, ref on, 4) != 0) DwmSetWindowAttribute(h, 19, ref on, 4);
-        int caption = 0x00261426;
-        DwmSetWindowAttribute(h, 35, ref caption, 4);
     }
 
     // ------------------------------------------------------------ updates from GitHub
@@ -176,6 +217,7 @@ public partial class MainWindow : Window
                 UpdateText.Foreground = (Brush)FindResource("Live");
                 UpdateBtn.Content = $"Update to {_latest.Version.ToString(3)}";
                 UpdateBtn.Style = (Style)FindResource("AccentButton");
+                UpdateBtn.ClearValue(BackgroundProperty);
             }
             else
             {
