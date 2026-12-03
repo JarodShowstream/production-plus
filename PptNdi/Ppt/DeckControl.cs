@@ -5,7 +5,8 @@ using System.Text.Json;
 
 namespace PptNdi.Ppt;
 
-public sealed record DeckFile(string Id, string Name, DateTime Modified);
+/// <param name="Dir">Subfolder below the show folder, "/"-separated, "" at the top.</param>
+public sealed record DeckFile(string Id, string Name, string Dir, DateTime Modified);
 
 /// <summary>Result of an open/close. Ask = "show" (a slide show is running) or "unsaved" (File has unsaved changes): repeat with that confirmation.</summary>
 public sealed record DeckResult(bool Ok, string Message, string? Ask = null, string? File = null);
@@ -65,23 +66,33 @@ public sealed class DeckConfig
 
     private static byte[] Derive(string key, byte[] salt) => Rfc2898DeriveBytes.Pbkdf2(key, salt, 100_000, HashAlgorithmName.SHA256, 32);
 
-    /// <summary>Decks in the show folder (top level only). Opened by id, so no path ever comes from the network.</summary>
+    /// <summary>Decks in the show folder and its subfolders, sorted folder by folder. Opened by id, so no path ever comes from the network.</summary>
     public List<DeckFile> Files()
     {
         var list = new List<DeckFile>();
         if (Folder.Length == 0 || !Directory.Exists(Folder)) return list;
-        foreach (var f in new DirectoryInfo(Folder).EnumerateFiles())
+        var opt = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 8, IgnoreInaccessible = true };   // depth cap also stops link loops
+        foreach (var f in new DirectoryInfo(Folder).EnumerateFiles("*", opt))
             if (f.Extension.ToLowerInvariant() is ".pptx" or ".ppsx" or ".ppt" && !f.Name.StartsWith("~$"))
-                list.Add(new DeckFile(IdOf(f.Name), f.Name, f.LastWriteTime));
-        return list.OrderBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            {
+                var rel = Path.GetRelativePath(Folder, f.FullName);
+                list.Add(new DeckFile(IdOf(rel), f.Name, (Path.GetDirectoryName(rel) ?? "").Replace('\\', '/'), f.LastWriteTime));
+            }
+        var c = StringComparer.CurrentCultureIgnoreCase;
+        return list.OrderBy(f => f.Dir.Split('/'), Comparer<string[]>.Create((a, b) =>
+        {
+            for (int i = 0; i < Math.Min(a.Length, b.Length); i++) { int r = c.Compare(a[i], b[i]); if (r != 0) return r; }
+            return a.Length - b.Length;
+        })).ThenBy(f => f.Name, c).ToList();
     }
 
-    private static string IdOf(string name) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(name.ToLowerInvariant())))[..16];
+    // relative path; for top-level files that is the file name, so their ids are the same as before
+    private static string IdOf(string rel) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(rel.ToLowerInvariant())))[..16];
 
     public string? PathOf(string id)
     {
         var f = Files().FirstOrDefault(x => x.Id == id);
-        return f == null ? null : Path.Combine(Folder, f.Name);
+        return f == null ? null : Path.Combine(Folder, f.Dir, f.Name);
     }
 }
 
@@ -103,6 +114,7 @@ public sealed partial class PptMonitor
             try { tcs.TrySetResult(work()); }
             catch (Exception ex) { Log.Write("Deck", ex); tcs.TrySetResult(new(false, "PowerPoint refused: " + ex.GetBaseException().Message)); }
         });
+        _wake.Set();
         if (await Task.WhenAny(tcs.Task, Task.Delay(45000)) == tcs.Task) return await tcs.Task;
         lock (gate) { if (!started) abandoned = true; }
         return new(false, started ? "PowerPoint is taking a long time. Check for a message box on that PC." : "PowerPoint is busy, nothing was changed.");
@@ -151,7 +163,7 @@ public sealed partial class PptMonitor
         finally { Marshal.ReleaseComObject(appObj); }
     });
 
-    /// <summary>Ends shows and closes every deck. Returns null when done, or what to ask first (then nothing has been touched).</summary>
+    /// <summary>Closes every deck; closing a deck ends its show, so there is no separate exit (that redrew the editing view first). Returns null when done, or what to ask first (then nothing has been touched).</summary>
     private DeckResult? CloseAll(object appObj, bool confirmShow, bool discard)
     {
         dynamic app = appObj;
@@ -165,7 +177,6 @@ public sealed partial class PptMonitor
                 if ((int)p.Saved == 0 && !_openedHere.Contains((string)p.FullName))
                     return new(false, "Unsaved changes", "unsaved", (string)p.Name);
             }
-        for (int i = (int)app.SlideShowWindows.Count; i >= 1; i--) app.SlideShowWindows.Item(i).View.Exit();
         for (int i = (int)app.Presentations.Count; i >= 1; i--)
         {
             dynamic p = app.Presentations.Item(i);

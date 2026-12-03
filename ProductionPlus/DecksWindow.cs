@@ -9,7 +9,7 @@ namespace ProductionPlus;
 /// <summary>Open, present and close the PowerPoint files of one PC, through PPT+'s own deck API on that PC.</summary>
 public sealed class DecksWindow : Window
 {
-    private sealed record Deck(string Id, string Name, DateTime Modified);
+    private sealed record Deck(string Id, string Name, string? Dir, DateTime Modified);     // Dir: subfolder, null from PPT+ before 1.1.2
     private sealed record DeckList(bool FolderSet, bool NeedKey, List<Deck> Files);
     private sealed record Reply(bool Ok, string Message, string? Ask, string? File);
 
@@ -78,9 +78,16 @@ public sealed class DecksWindow : Window
         _msg.Text = "";
         if (l.Files.Count == 0)
             _list.Children.Add(new TextBlock { Style = (Style)FindResource("Hint"), Text = l.FolderSet ? "No PowerPoint files in the show folder." : $"No show folder set on {_pc.Machine}. Choose it in PPT+ on that PC." });
+        string[] last = [];
         foreach (var f in l.Files)
         {
-            var row = new DockPanel { Margin = new Thickness(0, 5, 8, 5) };
+            // a heading for each folder level that differs from the previous deck's folder
+            var parts = string.IsNullOrEmpty(f.Dir) ? [] : f.Dir.Split('/');
+            int i = 0; while (i < parts.Length && i < last.Length && parts[i] == last[i]) i++;
+            for (; i < parts.Length; i++)
+                _list.Children.Add(new TextBlock { Text = "▸ " + parts[i], FontWeight = FontWeights.SemiBold, Foreground = (Brush)FindResource("Dim"), Margin = new Thickness(i * 18, 8, 8, 2), TextTrimming = TextTrimming.CharacterEllipsis });
+            last = parts;
+            var row = new DockPanel { Margin = new Thickness(parts.Length * 18, 5, 8, 5) };
             var b = new Button { Content = "Present", Padding = new Thickness(12, 4, 12, 4), VerticalAlignment = VerticalAlignment.Center };
             b.Click += async (_, _) => await Do("Opening " + f.Name + "…", "ppt/open?file=" + Uri.EscapeDataString(f.Id));
             DockPanel.SetDock(b, Dock.Right); row.Children.Add(b);

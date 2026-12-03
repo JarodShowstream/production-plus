@@ -38,6 +38,7 @@ public sealed partial class PptMonitor : IDisposable
     private readonly Dictionary<string, string> _exportCache = new();
     private readonly string _tempDir = Path.Combine(Path.GetTempPath(), "PptNdi");
     private int _gcCounter;
+    private readonly AutoResetEvent _wake = new(false);
 
     public PptMonitor(Func<(int w, int h)> exportSize)
     {
@@ -89,7 +90,7 @@ public sealed partial class PptMonitor : IDisposable
             try { Poll(); LastError = null; }
             catch (Exception ex) { LastError = ex.GetType().Name + ": " + ex.Message; Log.Write("Poll", ex); }
             if (++_gcCounter % 30 == 0) { GC.Collect(); GC.WaitForPendingFinalizers(); } // release stale COM proxies
-            Thread.Sleep(100);
+            _wake.WaitOne(100);     // a deck job wakes the loop at once
         }
     }
 

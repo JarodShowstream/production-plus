@@ -74,6 +74,7 @@
   .deck { display:flex; align-items:center; gap:12px; background:var(--panel); border-radius:12px; padding:10px 12px; }
   .deck div { flex:1; min-width:0; overflow-wrap:anywhere; font-weight:600; } .deck small { display:block; color:var(--dim); font-weight:400; }
   .deck button { flex:none; padding:0 20px; }
+  .deck-dir { color:var(--dim); font-weight:600; margin-top:6px; overflow-wrap:anywhere; }
   #deckKey { flex:1; min-width:0; min-height:44px; border-radius:10px; border:1px solid #3a3a3c; background:#141417; color:var(--txt); padding:0 12px; font-size:16px; }
   #deckMsg { color:var(--rev); min-height:20px; }
 
@@ -546,12 +547,18 @@ async function loadDecks() {
     const sig = JSON.stringify(d);
     if (sig === deckSig) return;
     deckSig = sig;
-    $('deckList').replaceChildren(...d.files.map(f => {
-      const row = document.createElement('div'); row.className = 'deck';
+    let last = [];
+    $('deckList').replaceChildren(...d.files.flatMap(f => {
+      // a heading for each folder level that differs from the previous deck's folder
+      const parts = f.dir ? f.dir.split('/') : [], out = [];
+      let i = 0; while (i < parts.length && parts[i] === last[i]) i++;
+      for (; i < parts.length; i++) { const h = document.createElement('div'); h.className = 'deck-dir'; h.style.marginLeft = i * 18 + 'px'; h.textContent = '▸ ' + parts[i]; out.push(h); }
+      last = parts;
+      const row = document.createElement('div'); row.className = 'deck'; row.style.marginLeft = parts.length * 18 + 'px'; out.push(row);
       const n = document.createElement('div'); n.textContent = f.name;
       const s = document.createElement('small'); s.textContent = new Date(f.modified).toLocaleString(); n.append(s);
       const b = document.createElement('button'); b.className = 'acc'; b.textContent = 'Open'; b.onclick = () => deckDo('open', f);
-      row.append(n, b); return row;
+      row.append(n, b); return out;
     }));
     if (!d.files.length) $('deckList').textContent = d.folderSet ? 'No PowerPoint files in the show folder.' : 'No show folder set. Choose one in PPT+ on that PC.';
   } catch { $('deckMsg').textContent = 'Could not reach PPT+'; }

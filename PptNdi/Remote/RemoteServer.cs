@@ -102,7 +102,7 @@ public sealed class RemoteServer : IAsyncDisposable
         _app.MapGet("/icon.png", () => Results.Bytes(Icon, "image/png"));
         _app.MapGet("/api/state", State);
         _app.MapGet("/api/ppt/files", () => Results.Json(new { folderSet = DeckConfig.Current.Folder.Length > 0, needKey = DeckConfig.Current.NeedsKey,
-            files = DeckConfig.Current.Files().Select(f => new { id = f.Id, name = f.Name, modified = f.Modified }) }));
+            files = DeckConfig.Current.Files().Select(f => new { id = f.Id, name = f.Name, dir = f.Dir, modified = f.Modified }) }));
         // (Delegate): without it these bind as a plain RequestDelegate, which throws the IResult away and always answers an empty 200
         _app.MapPost("/api/ppt/open", (Delegate)((HttpContext c) => Deck(c, (show, discard) =>
         {

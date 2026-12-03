@@ -363,12 +363,14 @@
                         <Border Style="{StaticResource CardStyle}">
                             <StackPanel>
                                 <TextBlock Text="Decks the remote can open" Style="{StaticResource Section}" Margin="0,0,0,10"/>
-                                <TextBlock Style="{StaticResource Hint}" Text="The web remote and Sentry+ can open, present and close the PowerPoint files in this one folder. The folder and the key can only be changed on this PC."/>
+                                <TextBlock Style="{StaticResource Hint}" Text="The web remote and Sentry+ can open, present and close the PowerPoint files in this folder and the folders inside it. The folder and the key can only be changed on this PC."/>
                                 <TextBlock x:Name="DeckFolder" TextWrapping="Wrap" FontSize="15" Margin="0,12,0,10"/>
                                 <StackPanel Orientation="Horizontal">
                                     <Button Content="Choose folder…" Click="DeckFolder_Click"/>
                                     <Button x:Name="DeckFolderClear" Content="Clear" Margin="8,0,0,0" Click="DeckFolderClear_Click"/>
+                                    <Button Content="Refresh" Margin="8,0,0,0" Click="DeckRefresh_Click"/>
                                 </StackPanel>
+                                <StackPanel x:Name="DeckTree" Margin="0,12,0,0"/>
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource CardStyle}">

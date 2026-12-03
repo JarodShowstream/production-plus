@@ -128,7 +128,21 @@ public partial class MainWindow : Window, IAppHost
         DeckFolderClear.IsEnabled = d.Folder.Length > 0;
         DeckKeyState.Text = d.NeedsKey ? "Key is on: opening and closing needs it." : "No key: anyone on this network can open and close decks.";
         DeckKeyRemove.IsEnabled = d.NeedsKey;
+        DeckTree.Children.Clear();
+        string[] last = [];
+        foreach (var f in d.Files())
+        {
+            var parts = f.Dir.Length == 0 ? [] : f.Dir.Split('/');
+            int i = 0; while (i < parts.Length && i < last.Length && parts[i] == last[i]) i++;
+            for (; i < parts.Length; i++)
+                DeckTree.Children.Add(new System.Windows.Controls.TextBlock { Text = "▸ " + parts[i], FontWeight = FontWeights.SemiBold, Foreground = (Brush)FindResource("Dim"), Margin = new Thickness(i * 18, 6, 0, 1), TextTrimming = TextTrimming.CharacterEllipsis });
+            last = parts;
+            DeckTree.Children.Add(new System.Windows.Controls.TextBlock { Text = f.Name, ToolTip = f.Name, Margin = new Thickness(parts.Length * 18, 1, 0, 1), TextTrimming = TextTrimming.CharacterEllipsis });
+        }
+        if (d.Folder.Length > 0 && DeckTree.Children.Count == 0)
+            DeckTree.Children.Add(new System.Windows.Controls.TextBlock { Text = "No PowerPoint files in this folder.", Foreground = (Brush)FindResource("Dim") });
     }
+    private void DeckRefresh_Click(object sender, RoutedEventArgs e) => ShowDeckConfig();
 
     private void SaveDeckConfig()
     {
