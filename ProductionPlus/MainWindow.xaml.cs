@@ -13,7 +13,7 @@ using System.Windows.Threading;
 namespace ProductionPlus;
 
 /// <summary>Launcher for the Production+ suite: open or switch to PPT+, Placeholder+, Prompt+, Timer+, Interpret+ and Captions+.</summary>
-public partial class MainWindow : Window
+public partial class MainWindow : Window     // tabs: MainWindow.Tabs.cs
 {
     private sealed class Row
     {
@@ -147,6 +147,7 @@ public partial class MainWindow : Window
         NdiDot.Fill = (Brush)FindResource(ndi ? "Live" : "Warn");
         NdiText.Text = ndi ? "NDI Runtime installed" : "NDI Runtime not found. The apps need it to send NDI.";
         NdiLink.Visibility = ndi ? Visibility.Collapsed : Visibility.Visible;
+        UpdateTabs();
     }
 
     private static bool NdiInstalled()
@@ -165,6 +166,7 @@ public partial class MainWindow : Window
 
     private void Launch(AppInfo a)
     {
+        if (ShowInTab(a)) return;
         var p = Running(a);
         if (p != null)
         {

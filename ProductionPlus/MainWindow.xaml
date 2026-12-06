@@ -7,6 +7,7 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
@@ -28,11 +29,22 @@
             <Rectangle Width="76.0" Height="28" Opacity="0.8" Fill="{StaticResource Text}" HorizontalAlignment="Right" VerticalAlignment="Center"><Rectangle.OpacityMask><ImageBrush ImageSource="Assets/showstream-white.png" Stretch="Uniform"/></Rectangle.OpacityMask></Rectangle>
         </DockPanel>
 
+        <!-- tabs: All apps, then one per open app (MainWindow.Tabs.cs) -->
+        <WrapPanel x:Name="Tabs" Grid.Row="1" Margin="22,0,22,6"/>
+
         <!-- one rack row per app -->
-        <UniformGrid x:Name="Rack" Grid.Row="1" Columns="1"/>
+        <UniformGrid x:Name="Rack" Grid.Row="2" Columns="1"/>
+
+        <!-- where a docked app's own window sits; this shows only if the window is moved away -->
+        <Border x:Name="Host" Grid.Row="2" Visibility="Collapsed" Background="{StaticResource Deep}">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <TextBlock x:Name="HostText" Foreground="{StaticResource Dim}" FontSize="15" TextAlignment="Center" Margin="0,0,0,12"/>
+                <Button x:Name="HostBring" Content="Bring it back here" HorizontalAlignment="Center" Click="HostBring_Click"/>
+            </StackPanel>
+        </Border>
 
         <!-- footer -->
-        <DockPanel Grid.Row="2" Margin="28,8,28,8">
+        <DockPanel Grid.Row="3" Margin="28,8,28,8">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                 <TextBlock x:Name="UpdateText" Foreground="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                 <Button Content="Export all" Background="Transparent" Click="ExportAll_Click" ToolTip="Save every app's settings in one file, to move this setup to another PC"/>

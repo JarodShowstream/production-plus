@@ -1,0 +1,200 @@
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Shapes;
+
+namespace ProductionPlus;
+
+/// <summary>
+/// Tabs: "All apps", then one per open app (and Sentry+). A docked app keeps running as its own program; Production+ only moves its
+/// window over the tab area and keeps it there (moved, resized, minimised and brought forward with Production+). Nothing is embedded,
+/// so a busy or crashed app can't freeze Production+ or the other apps. Undock leaves the window free where it was before.
+/// </summary>
+public partial class MainWindow
+{
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr h);
+    [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr h);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindow(string? cls, string title);
+    [StructLayout(LayoutKind.Sequential)] private struct RECT { public int L, T, R, B; }
+    private const uint NOSIZE = 1, NOMOVE = 2, NOZORDER = 4, NOACTIVATE = 0x10, SHOWWINDOW = 0x40;
+    private const int SW_SHOWNOACTIVATE = 4, SW_SHOWMINNOACTIVE = 7;
+
+    private sealed class Tab
+    {
+        public required string Id, Name; public required Brush Accent;
+        public IntPtr Hwnd; public RECT? Before; public RECT Placed;
+        public required Border Look; public required Button Dock;
+    }
+    private readonly Dictionary<string, Tab> _tabs = new();
+    private Border? _homeTab;
+    private string _sel = "home", _pending = "";
+    private HashSet<string> _undocked = LoadUndocked();
+    // only windows the user has opened in a tab this session are ever moved: opening Production+ on a show PC rearranges nothing
+    private readonly HashSet<string> _claimed = new();
+    private bool _tabsHooked;
+
+    private static string WorkspacePath => System.IO.Path.Combine(Suite.DataDir, "workspace.json");
+    private static HashSet<string> LoadUndocked() { try { return JsonSerializer.Deserialize<HashSet<string>>(File.ReadAllText(WorkspacePath)) ?? new(); } catch { return new(); } }
+    private void SaveUndocked() { try { File.WriteAllText(WorkspacePath, JsonSerializer.Serialize(_undocked)); } catch { } }
+    private IntPtr Me => new WindowInteropHelper(this).Handle;
+    private bool Docked(Tab t) => !_undocked.Contains(t.Id);
+    private bool Held(Tab t) => Docked(t) && _claimed.Contains(t.Id);
+
+    /// <summary>Called every second from Refresh: tabs follow the apps that are open.</summary>
+    private void UpdateTabs()
+    {
+        if (!_tabsHooked) HookTabs();
+        var open = new List<(string id, string name, string accent, IntPtr h)>();
+        foreach (var a in Suite.Apps)
+        {
+            using var p = a.Running();
+            if (p != null && p.MainWindowHandle != IntPtr.Zero) open.Add((a.Id, a.Name, a.Accent, p.MainWindowHandle));
+        }
+        var sentry = FindWindow(null, "Sentry+");
+        if (sentry != IntPtr.Zero) open.Add(("sentry", "Sentry+", "#FFC400", sentry));
+
+        bool changed = false;
+        foreach (var gone in _tabs.Keys.Where(k => open.All(o => o.id != k)).ToList()) { _tabs.Remove(gone); _claimed.Remove(gone); changed = true; if (_sel == gone) _sel = "home"; }
+        foreach (var (id, name, accent, h) in open)
+        {
+            if (!_tabs.TryGetValue(id, out var t)) { _tabs[id] = t = NewTab(id, name, accent); changed = true; }
+            // keep the window first seen: MainWindowHandle can point at another of the app's windows (e.g. a fullscreen output) later
+            if (t.Hwnd != h && !IsWindow(t.Hwnd)) { t.Hwnd = h; t.Before = null; t.Placed = default; }
+        }
+        if (_pending.Length > 0 && _tabs.ContainsKey(_pending)) { var id = _pending; _pending = ""; Select(id); }
+        if (changed) DrawTabs();
+        else Place(raise: false);
+    }
+
+    private void HookTabs()
+    {
+        _tabsHooked = true;
+        LocationChanged += (_, _) => Place(raise: false);
+        SizeChanged += (_, _) => Place(raise: false);
+        Activated += (_, _) => Place(raise: true);
+        StateChanged += (_, _) =>
+        {
+            foreach (var t in _tabs.Values.Where(t => Held(t) && IsWindow(t.Hwnd)))
+                ShowWindow(t.Hwnd, WindowState == WindowState.Minimized ? SW_SHOWMINNOACTIVE : SW_SHOWNOACTIVATE);
+            Place(raise: WindowState != WindowState.Minimized);
+        };
+        // closing Production+ gives every docked window back its own place
+        Closing += (_, _) => { foreach (var t in _tabs.Values.Where(Held)) Release(t); };
+    }
+
+    private Tab NewTab(string id, string name, string accent)
+    {
+        var acc = Hex(accent);
+        var dock = new Button { FontSize = 12, Padding = new Thickness(6, 1, 6, 1), Margin = new Thickness(10, 0, 0, 0), Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center };
+        var look = new Border { CornerRadius = new CornerRadius(8, 8, 0, 0), Padding = new Thickness(14, 7, 8, 7), Margin = new Thickness(0, 0, 4, 0), BorderThickness = new Thickness(0, 0, 0, 3), Cursor = System.Windows.Input.Cursors.Hand,
+            Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { new Ellipse { Width = 10, Height = 10, Fill = acc, Margin = new Thickness(0, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center },
+                new TextBlock { Text = name, FontFamily = new FontFamily("Bahnschrift"), FontSize = 16, VerticalAlignment = VerticalAlignment.Center }, dock } } };
+        var t = new Tab { Id = id, Name = name, Accent = acc, Look = look, Dock = dock };
+        look.MouseLeftButtonUp += (_, e) => { if (e.OriginalSource is DependencyObject d && IsInside(d, dock)) return; Select(id); };
+        dock.Click += (_, _) => { if (Docked(t)) Undock(t); else DockIt(t); };
+        return t;
+    }
+
+    private static bool IsInside(DependencyObject d, DependencyObject parent) { for (var x = d; x != null; x = VisualTreeHelper.GetParent(x)) if (x == parent) return true; return false; }
+
+    private void DrawTabs()
+    {
+        Tabs.Children.Clear();
+        if (_tabs.Count == 0) { Tabs.Visibility = Visibility.Collapsed; Select("home"); return; }
+        Tabs.Visibility = Visibility.Visible;
+        _homeTab = new Border { CornerRadius = new CornerRadius(8, 8, 0, 0), Padding = new Thickness(14, 7, 14, 7), Margin = new Thickness(0, 0, 4, 0), BorderThickness = new Thickness(0, 0, 0, 3), Cursor = System.Windows.Input.Cursors.Hand,
+            Child = new TextBlock { Text = "All apps", FontFamily = new FontFamily("Bahnschrift"), FontSize = 16 } };
+        _homeTab.MouseLeftButtonUp += (_, _) => Select("home");
+        Tabs.Children.Add(_homeTab);
+        foreach (var a in Suite.Apps.Select(a => a.Id).Append("sentry")) if (_tabs.TryGetValue(a, out var t)) Tabs.Children.Add(t.Look);
+        Highlight();
+    }
+
+    private void Highlight()
+    {
+        if (_homeTab != null) { _homeTab.Background = (Brush)FindResource(_sel == "home" ? "Card" : "Deep"); _homeTab.BorderBrush = _sel == "home" ? (Brush)FindResource("Text") : Brushes.Transparent; }
+        foreach (var t in _tabs.Values)
+        {
+            t.Look.Background = (Brush)FindResource(_sel == t.Id ? "Card" : "Deep");
+            t.Look.BorderBrush = _sel == t.Id ? t.Accent : Brushes.Transparent;
+            t.Dock.Content = Docked(t) ? "⇱" : "⇲";
+            t.Dock.ToolTip = Docked(t) ? $"Undock: give {t.Name} its own window again" : $"Dock: show {t.Name} inside Production+";
+        }
+        bool app = _sel != "home" && _tabs.ContainsKey(_sel);
+        Rack.Visibility = app ? Visibility.Collapsed : Visibility.Visible;
+        Host.Visibility = app ? Visibility.Visible : Visibility.Collapsed;
+        if (app) HostText.Text = Docked(_tabs[_sel]) ? $"{_tabs[_sel].Name} shows here." : $"{_tabs[_sel].Name} is undocked, in its own window.";
+        HostBring.Content = app && !Docked(_tabs[_sel]) ? "Dock it here" : "Bring it back here";
+    }
+
+    /// <summary>Opens a tab. A docked app's window is put over the tab area and given the keyboard; an undocked one is just brought forward.</summary>
+    private void Select(string id)
+    {
+        _sel = _tabs.ContainsKey(id) ? id : "home";
+        if (_tabs.TryGetValue(_sel, out var c) && Docked(c)) _claimed.Add(c.Id);
+        Highlight();
+        UpdateLayout();
+        Place(raise: true);
+        if (_tabs.TryGetValue(_sel, out var t) && IsWindow(t.Hwnd))
+        {
+            if (IsIconic(t.Hwnd)) ShowWindow(t.Hwnd, 9);
+            SetForegroundWindow(t.Hwnd);
+        }
+    }
+
+    /// <summary>Lines every docked window up with the tab area. raise: the open tab's window goes in front (only on the user's action, never on the timer).</summary>
+    private void Place(bool raise)
+    {
+        if (!_tabsHooked || WindowState == WindowState.Minimized || Me == IntPtr.Zero) return;
+        RECT area;
+        try
+        {
+            var tl = Host.PointToScreen(new Point(0, 0)); var br = Host.PointToScreen(new Point(ActualWidth > 0 ? Host.ActualWidth : 0, Host.ActualHeight));
+            if (Host.ActualWidth < 50 && Rack.ActualWidth > 50) { tl = Rack.PointToScreen(new Point(0, 0)); br = Rack.PointToScreen(new Point(Rack.ActualWidth, Rack.ActualHeight)); }
+            area = new RECT { L = (int)tl.X, T = (int)tl.Y, R = (int)br.X, B = (int)br.Y };
+        }
+        catch (InvalidOperationException) { return; }       // not on screen yet
+        foreach (var t in _tabs.Values.Where(Held))
+        {
+            if (!IsWindow(t.Hwnd)) continue;
+            if (t.Before == null) { if (IsZoomed(t.Hwnd) || IsIconic(t.Hwnd)) ShowWindow(t.Hwnd, SW_SHOWNOACTIVATE); GetWindowRect(t.Hwnd, out var b); t.Before = b; }
+            bool open = t.Id == _sel;
+            bool moved = t.Placed.L != area.L || t.Placed.T != area.T || t.Placed.R != area.R || t.Placed.B != area.B;
+            if (open && raise) SetWindowPos(t.Hwnd, IntPtr.Zero, area.L, area.T, area.R - area.L, area.B - area.T, NOACTIVATE | SHOWWINDOW);
+            else if (!open && raise) SetWindowPos(t.Hwnd, Me, area.L, area.T, area.R - area.L, area.B - area.T, NOACTIVATE);      // just behind Production+
+            else if (moved) SetWindowPos(t.Hwnd, IntPtr.Zero, area.L, area.T, area.R - area.L, area.B - area.T, NOACTIVATE | NOZORDER);
+            t.Placed = area;
+        }
+    }
+
+    private void Release(Tab t)
+    {
+        if (t.Before is { } b && IsWindow(t.Hwnd)) SetWindowPos(t.Hwnd, IntPtr.Zero, b.L, b.T, b.R - b.L, b.B - b.T, NOACTIVATE | NOZORDER);
+        t.Before = null; t.Placed = default;
+    }
+
+    private void Undock(Tab t) { if (_claimed.Remove(t.Id)) Release(t); _undocked.Add(t.Id); SaveUndocked(); Highlight(); if (_sel == t.Id && IsWindow(t.Hwnd)) SetForegroundWindow(t.Hwnd); }
+    private void DockIt(Tab t) { _undocked.Remove(t.Id); SaveUndocked(); t.Placed = default; Select(t.Id); }
+
+    private void HostBring_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_tabs.TryGetValue(_sel, out var t)) return;
+        if (Docked(t)) { t.Placed = default; Select(t.Id); } else DockIt(t);
+    }
+
+    /// <summary>Open / Show on a row: a docked app opens in its tab (once its window is up).</summary>
+    private bool ShowInTab(AppInfo a)
+    {
+        if (_undocked.Contains(a.Id)) return false;
+        if (_tabs.ContainsKey(a.Id)) { Select(a.Id); return true; }
+        _pending = a.Id;
+        return false;
+    }
+}

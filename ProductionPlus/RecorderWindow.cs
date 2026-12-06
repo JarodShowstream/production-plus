@@ -17,6 +17,23 @@ public sealed class RecorderWindow : Window
     private List<Agenda.Line> _lines = new();
     private readonly DatePicker _showDay = new() { SelectedDate = DateTime.Today, Width = 140 };
     private readonly TextBox _lead, _paste;
+    private List<VmixFinder.Found> _vmix = new();
+    private readonly TextBlock _scan = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) };
+    private readonly StackPanel _usual = new();
+    private bool _scanning;
+
+    /// <summary>Grey example text in an empty box, gone as soon as there is text.</summary>
+    private static Grid Hinted(Control box, string hint)
+    {
+        var h = new TextBlock { Text = hint, IsHitTestVisible = false, Opacity = 0.42, Margin = new Thickness(7, 0, 0, 0), VerticalAlignment = hint.Contains('\n') ? VerticalAlignment.Top : VerticalAlignment.Center, FontStyle = FontStyles.Italic };
+        if (hint.Contains('\n')) h.Margin = new Thickness(8, 6, 0, 0);
+        string Text() => box is TextBox t ? t.Text : ((ComboBox)box).Text;
+        void Update() => h.Visibility = string.IsNullOrEmpty(Text()) ? Visibility.Visible : Visibility.Collapsed;
+        box.AddHandler(System.Windows.Controls.Primitives.TextBoxBase.TextChangedEvent, new TextChangedEventHandler((_, _) => Update()));
+        if (box is ComboBox cb) cb.SelectionChanged += (_, _) => box.Dispatcher.BeginInvoke(Update);
+        box.Loaded += (_, _) => Update();
+        return new Grid { Children = { box, h }, HorizontalAlignment = HorizontalAlignment.Left };
+    }
 
     private Brush Res(string key) => (Brush)FindResource(key);
     private TextBlock Section(string t) => new() { Text = t, Style = (Style)FindResource("Section"), Margin = new Thickness(0, 22, 0, 6) };
@@ -55,16 +72,18 @@ public sealed class RecorderWindow : Window
         body.Children.Add(Section("vMix PCs"));
         body.Children.Add(Hint("The main vMix PC and the gatekeeper that streams. Address: its IP, plus :port if vMix's Web Controller isn't on 8088. "
             + "Record is vMix's main recording, MultiCorder its per-input recorder; tick both to make sure of both."));
+        body.Children.Add(Row(_scan, Btn("Search again", () => _ = Scan(), "Look for vMix on this network again")));
+        body.Children.Add(_usual);
         body.Children.Add(_targets);
-        body.Children.Add(Row(Btn("Add vMix PC", () => { _cfg.Targets.Add(new RecorderTarget { Name = _cfg.Targets.Count == 0 ? "Main vMix" : "Gatekeeper" }); Save(); ShowTargets(); })));
+        body.Children.Add(Row(Btn("Add vMix PC", () => { _cfg.Targets.Add(new RecorderTarget { Name = _cfg.Targets.Count == 0 ? "Main vMix" : _cfg.Targets.Count == 1 ? "Gatekeeper" : "" }); Save(); ShowTargets(); })));
 
         body.Children.Add(Section("Start times"));
         body.Children.Add(Hint("When recording must be running. Agenda times record the lead time early; changing the minutes above moves them all. Past ones stay listed (dimmed)."));
         body.Children.Add(_starts);
         var day = new DatePicker { SelectedDate = DateTime.Today, Width = 140 };
-        var time = new TextBox { Width = 80, Text = "", ToolTip = "10:30, 1:15 pm or 13:15", VerticalContentAlignment = VerticalAlignment.Center };
+        var time = new TextBox { Width = 90, Text = "", ToolTip = "10:30, 1:15 pm or 13:15", VerticalContentAlignment = VerticalAlignment.Center };
         var label = new TextBox { Width = 220, ToolTip = "What it's for (optional)", VerticalContentAlignment = VerticalAlignment.Center };
-        body.Children.Add(Row(new TextBlock { Text = "Record from (exact)", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) }, day, Gap(), time, Gap(), label,
+        body.Children.Add(Row(new TextBlock { Text = "Record from (exact)", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) }, day, Gap(), Hinted(time, "e.g. 8:50 AM"), Gap(), Hinted(label, "e.g. Doors open, day 2"),
             Btn("Add", () =>
             {
                 if (day.SelectedDate is not { } d || !TryTime(time.Text, out var t)) { time.BorderBrush = Res("Bad"); return; }
@@ -78,11 +97,13 @@ public sealed class RecorderWindow : Window
         _showDay.SelectedDateChanged += (_, _) => Find();
         body.Children.Add(Row(new TextBlock { Text = "First show day", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) }, _showDay));
         _paste = new TextBox { AcceptsReturn = true, AcceptsTab = true, TextWrapping = TextWrapping.NoWrap, Height = 110, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 6, 0, 6), FontFamily = new FontFamily("Consolas") };
-        body.Children.Add(_paste);
+        body.Children.Add(Hinted(_paste, "Paste the agenda here, for example:\n9:00 AM   Welcome and opening remarks\n10:30 AM  Coffee break\n10:45 AM  Panel: the year ahead\n12:00 PM  Lunch\n1:00 PM   Afternoon keynote"));
+        _paste.Width = 780;
         body.Children.Add(Row(Btn("Open file…", Open), Btn("Find times in the text", Find), Btn("Add ticked start times", AddTicked)));
         body.Children.Add(_found);
 
         ShowTargets(); ShowStarts();
+        _ = Scan();
         _timer.Tick += async (_, _) => await Poll();
         _timer.Start(); _ = Poll();
         Closed += (_, _) => _timer.Stop();
@@ -104,18 +125,57 @@ public sealed class RecorderWindow : Window
     }
 
     // ------------------------------------------------------------ vMix PCs
+    private async Task Scan()
+    {
+        if (_scanning) return;
+        _scanning = true; _scan.Text = "Looking for vMix on this network…"; _scan.Foreground = Res("Dim");
+        try
+        {
+            var known = new List<string>();
+            try { var f = System.IO.Path.Combine(Suite.DataDir, "sentry.json"); if (System.IO.File.Exists(f)) known = (JsonSerializer.Deserialize<SentryConfig>(System.IO.File.ReadAllText(f))?.Pcs ?? new()).Select(p => p.Ip).ToList(); } catch { }
+            _vmix = await VmixFinder.Find(known);
+            _scan.Text = _vmix.Count == 0 ? "No vMix found on this network. Check vMix's Web Controller is on (Settings, Web Controller), or type the IP."
+                : $"Found vMix on {_vmix.Count} PC{(_vmix.Count == 1 ? "" : "s")}: pick one from the list in each row.";
+            _scan.Foreground = Res(_vmix.Count == 0 ? "Warn" : "Live");
+        }
+        catch (Exception ex) { _scan.Text = "Couldn't search the network: " + ex.Message; }
+        finally { _scanning = false; }
+        ShowTargets();
+    }
+
     private void ShowTargets()
     {
         _targets.Children.Clear();
+        _usual.Children.Clear();
+        if (_cfg.Targets.Count == 0)
+            _usual.Children.Add(Row(Btn("Use the usual setup: Main vMix + Gatekeeper", () =>
+            {
+                _cfg.Targets.Add(new RecorderTarget { Name = "Main vMix", Record = true });
+                _cfg.Targets.Add(new RecorderTarget { Name = "Gatekeeper", Record = true });
+                Save(); ShowTargets();
+            }, "Adds both rows with Record ticked; then pick each PC from the list")));
         foreach (var t in _cfg.Targets)
         {
             var name = new TextBox { Text = t.Name, Width = 150, ToolTip = "Name", VerticalContentAlignment = VerticalAlignment.Center };
-            var host = new TextBox { Text = t.Host, Width = 170, ToolTip = "IP address, or IP:port", VerticalContentAlignment = VerticalAlignment.Center };
+            var host = new ComboBox { IsEditable = true, Width = 330, ToolTip = "Pick a vMix found on the network, or type its IP (add :port if not 8088)", VerticalContentAlignment = VerticalAlignment.Center };
+            foreach (var v in _vmix) host.Items.Add(v.Display);
+            host.Text = _vmix.FirstOrDefault(v => v.Host == t.Host)?.Display ?? t.Host;
+            host.SelectionChanged += (_, _) =>
+            {
+                if (host.SelectedIndex < 0) return;
+                var v = _vmix[host.SelectedIndex];
+                if (name.Text.Trim().Length == 0) name.Text = v.Name;
+                t.Host = v.Host; t.Name = name.Text.Trim(); Save();
+            };
             var rec = new CheckBox { Content = "Record", IsChecked = t.Record, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };
             var mc = new CheckBox { Content = "MultiCorder", IsChecked = t.MultiCorder, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
-            void Keep() { t.Name = name.Text.Trim(); t.Host = host.Text.Trim(); t.Record = rec.IsChecked == true; t.MultiCorder = mc.IsChecked == true; Save(); }
+            void Keep()
+            {
+                string h = host.Text.Trim();
+                t.Name = name.Text.Trim(); t.Host = _vmix.FirstOrDefault(v => v.Display == h)?.Host ?? h; t.Record = rec.IsChecked == true; t.MultiCorder = mc.IsChecked == true; Save();
+            }
             name.LostFocus += (_, _) => Keep(); host.LostFocus += (_, _) => Keep(); rec.Click += (_, _) => Keep(); mc.Click += (_, _) => Keep();
-            _targets.Children.Add(Row(name, Gap(), host, rec, mc, Btn("Remove", () => { _cfg.Targets.Remove(t); Save(); ShowTargets(); })));
+            _targets.Children.Add(Row(Hinted(name, "e.g. Main vMix"), Gap(), Hinted(host, "Pick a vMix PC, or type its IP"), rec, mc, Btn("Remove", () => { _cfg.Targets.Remove(t); Save(); ShowTargets(); })));
         }
         if (_cfg.Targets.Count == 0) _targets.Children.Add(Hint("No vMix PCs yet."));
     }

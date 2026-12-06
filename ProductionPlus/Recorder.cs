@@ -304,3 +304,56 @@ public static class Agenda
         return sb.ToString();
     }
 }
+
+/// <summary>Finds vMix on the network: asks port 8088 (vMix's Web Controller, read-only /api) on this PC, on every address in this PC's
+/// own /24 networks, and on the PCs Sentry+ knows. Names come from the network (DNS / NetBIOS), else the IP.</summary>
+public static class VmixFinder
+{
+    public sealed record Found(string Name, string Host, string Version)
+    {
+        public string Display => $"{Name}   {Host}   " + (Version.Length > 0 ? "vMix " + Version : "vMix (asks for a password)");
+    }
+
+    public static async Task<List<Found>> Find(IEnumerable<string> alsoTry, CancellationToken ct = default)
+    {
+        var own = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up && n.NetworkInterfaceType != System.Net.NetworkInformation.NetworkInterfaceType.Loopback)
+            .SelectMany(n => n.GetIPProperties().UnicastAddresses).Where(u => u.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !u.Address.ToString().StartsWith("169.254."))
+            .Select(u => u.Address.GetAddressBytes()).ToList();
+        var ips = new HashSet<string> { "127.0.0.1" };
+        // shortcut: only the /24 around each of this PC's addresses (254 hosts each), plus the PCs Sentry+ knows; a bigger network needs the IP typed
+        foreach (var b in own) for (int i = 1; i < 255; i++) if (i != b[3]) ips.Add($"{b[0]}.{b[1]}.{b[2]}.{i}");
+        foreach (var ip in alsoTry) if (IPAddress.TryParse(ip, out var a) && !own.Any(o => o.SequenceEqual(a.GetAddressBytes()))) ips.Add(ip);
+
+        using var http = new HttpClient { Timeout = TimeSpan.FromMilliseconds(700) };
+        using var gate = new SemaphoreSlim(64);
+        var found = await Task.WhenAll(ips.Select(async ip =>
+        {
+            await gate.WaitAsync(ct);
+            try
+            {
+                using var r = await http.GetAsync($"http://{ip}:8088/api/", ct);
+                if (r.StatusCode == HttpStatusCode.Unauthorized) return new Found(await NameOf(ip), ip, "");
+                if (!r.IsSuccessStatusCode) return null;
+                var x = XDocument.Parse(await r.Content.ReadAsStringAsync(ct));
+                return x.Root?.Name.LocalName == "vmix" ? new Found(await NameOf(ip), ip, x.Root.Element("version")?.Value ?? "?") : null;
+            }
+            catch { return null; }
+            finally { gate.Release(); }
+        }));
+        return found.OfType<Found>().OrderBy(f => f.Host != "127.0.0.1").ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private static async Task<string> NameOf(string ip)
+    {
+        if (ip == "127.0.0.1") return Environment.MachineName + " (this PC)";
+        try
+        {
+            using var t = new CancellationTokenSource(1500);
+            var e = await Dns.GetHostEntryAsync(ip, t.Token);
+            var n = e.HostName.Split('.')[0];
+            return n.Length > 0 && !IPAddress.TryParse(e.HostName, out _) ? n.ToUpperInvariant() : ip;
+        }
+        catch { return ip; }
+    }
+}
