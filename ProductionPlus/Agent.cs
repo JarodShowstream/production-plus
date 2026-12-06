@@ -20,6 +20,7 @@ namespace ProductionPlus;
 ///   POST /api/agent/launch|stop?app=id               starts, or politely closes, an app from the suite list (never a path, never a kill)
 ///   POST /api/agent/autorestart?app=id&amp;on=1|0    restart after a crash
 ///   POST /api/agent/identify                         shows this PC's name on its screens
+///   GET  /api/agent/recorder                         the fallback vMix recorder (schedule from Sentry+ on this PC): see Recorder.cs
 /// POSTs need the header X-ProdPlus: 1, which a web page on another site can't send.
 /// </summary>
 public sealed class Agent : IAsyncDisposable
@@ -45,6 +46,7 @@ public sealed class Agent : IAsyncDisposable
     private readonly CancellationTokenSource _cts = new();
     private readonly VitalsReader _vitals = new();
     private WebApplication? _app;
+    private Recorder? _recorder;
     private volatile AgentState? _state;
     private long _seq, _lastSent;
     private DateTime _lastSentAt;
@@ -77,8 +79,10 @@ public sealed class Agent : IAsyncDisposable
         _app.MapPost("/api/agent/launch", (string app) => WithApp(app, Launch));
         _app.MapPost("/api/agent/stop", (string app) => WithApp(app, Stop));
         _app.MapPost("/api/agent/autorestart", (string app, int on) => WithApp(app, a => SetAutoRestart(a, on == 1)));
+        _app.MapGet("/api/agent/recorder", () => Results.Json(_recorder?.State, Json));
         _app.MapPost("/api/agent/identify", () => { Application.Current.Dispatcher.BeginInvoke(IdentifyWindow.ShowAll); return Results.Json(new { ok = true, message = "Showing its name" }); });
         await _app.StartAsync();
+        _recorder = new Recorder((kind, text) => Event("recorder", kind, text));   // --local: Suite.DataDir is already the test folder
         _ = Task.Run(WatchLoop);
         _ = Task.Run(BeaconLoop);
     }
@@ -123,11 +127,13 @@ public sealed class Agent : IAsyncDisposable
         return $"{a.Name}: restart after a crash is {(on ? "on" : "off")}";
     }
 
-    private void Event(AppInfo a, string kind, string text)
+    private void Event(AppInfo a, string kind, string text) => Event(a.Id, kind, text);
+
+    private void Event(string app, string kind, string text)
     {
         lock (_gate)
         {
-            _events.Add(new AgentEvent(++_seq, DateTime.Now, a.Id, kind, text));
+            _events.Add(new AgentEvent(++_seq, DateTime.Now, app, kind, text));
             if (_events.Count > 50) _events.RemoveAt(0);
         }
     }
@@ -242,6 +248,7 @@ public sealed class Agent : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _cts.Cancel();
+        if (_recorder != null) await _recorder.DisposeAsync();
         if (_app != null) { try { using var c = new CancellationTokenSource(1500); await _app.StopAsync(c.Token); } catch { } await _app.DisposeAsync(); }
     }
 }

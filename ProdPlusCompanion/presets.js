@@ -85,6 +85,13 @@ module.exports = function presets(C, label, custom = []) {
 	btn(pr, 'Next section', 'Next\\nsection', [['prompt_section', { dir: '1' }]])
 	btn(pr, 'Previous section', 'Prev\\nsection', [['prompt_section', { dir: '-1' }]])
 	btn(pr, 'Back to top', 'Top', [['prompt_top']])
+
+	// ---- Sentry+ recorder (status only: these buttons press nothing)
+	const rec = 'Sentry+ recorder'
+	btn(rec, 'Recording alarm (all vMix PCs)', `REC\\n${v('rec_status')}`, [], { size: '14', feedbacks: [['rec_alarm', { which: 'any' }]] })
+	for (const i of [1, 2])
+		btn(rec, `vMix PC ${i} recording`, `${v(`rec_${i}_name`)}\\n${v(`rec_${i}_state`)}`, [], { size: '14', feedbacks: [['rec_alarm', { which: String(i) }]] })
+	btn(rec, 'Next start time', `Next REC\\n${v('rec_next')}`, [], { size: '14' })
 	return list
 }
 

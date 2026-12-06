@@ -72,7 +72,7 @@ public sealed record PptState(bool Running, bool InShow, string? File, int Slide
 public sealed record AppState(string Id, bool Installed, bool Running, int Pid, int? Receivers, List<FeedState>? Feeds, int RemotePort, bool AutoRestart, PptState? Ppt);
 public sealed record LinkState(string Name, bool Wifi, long Mbps, double SendMbps, string Mac);
 public sealed record Vitals(double Cpu, double RamUsedGb, double RamTotalGb, double? Gpu, double DiskFreeGb);
-/// <summary>Kind: exit (closed on that PC), crash, restarted, gaveup.</summary>
+/// <summary>Kind: exit (closed on that PC), crash, restarted, gaveup; from the recorder (App "recorder"): alert, info.</summary>
 public sealed record AgentEvent(long Seq, DateTime Time, string App, string Kind, string Text);
 public sealed record AgentState(string Machine, string Version, string Boot, List<AppState> Apps, LinkState? Link, Vitals Vitals, List<AgentEvent> Events);
 public sealed record Beacon(int ProdPlus, string Machine, int Port, string Version, string? Mac);

@@ -47,6 +47,14 @@ public sealed class Settings
     public string VoiceFollowMode { get; set; } = "words";  // "words" = speech recognition, "pace" = rhythm only
     public double VoiceMatchThreshold { get; set; } = 80;    // % of recent words that must match the script
 
+    // Clicker (e.g. PerfectCue Micro on its normal keys): see Clicker.cs
+    public bool ClickerEnabled { get; set; } = false;
+    public string ClickerNext { get; set; } = "Right";
+    public string ClickerBack { get; set; } = "Left";
+    public bool ClickerVmix { get; set; } = false;
+    public string ClickerVmixHost { get; set; } = "";
+    public int ClickerVmixInput { get; set; } = 1;
+
     public static (int n, int d) ParseFps(string s) => s switch
     {
         "59.94" => (60000, 1001),

@@ -70,6 +70,8 @@ public sealed class SentryWindow : Window
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly CancellationTokenSource _cts = new();
     private readonly string _version = Updater.Current.ToString(3);
+    private readonly Button _rec;
+    private RecorderWindow? _recWin;
 
     private Brush Res(string key) => (Brush)FindResource(key);
     private static Brush Hex(string h) => new SolidColorBrush((Color)ColorConverter.ConvertFromString(h));
@@ -98,6 +100,9 @@ public sealed class SentryWindow : Window
         addRow.Children.Add(new TextBlock { Text = "Add PC by IP", Foreground = Res("Dim"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
         addRow.Children.Add(ip); addRow.Children.Add(add);
         DockPanel.SetDock(addRow, Dock.Right); head.Children.Add(addRow);
+        _rec = new Button { Content = "Recorder", ToolTip = "Make sure vMix is recording at the show's start times", Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 18, 0), VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold };
+        _rec.Click += (_, _) => { if (_recWin is { IsLoaded: true }) _recWin.Activate(); else { _recWin = new RecorderWindow(this); _recWin.Show(); } };
+        DockPanel.SetDock(_rec, Dock.Right); head.Children.Add(_rec);
         var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         titles.Children.Add(new TextBlock { Text = "Sentry+", FontSize = 26, FontWeight = FontWeights.Bold, FontFamily = new FontFamily("Bahnschrift") });
         _summary = new TextBlock { Foreground = Res("Dim") }; titles.Children.Add(_summary);
@@ -123,7 +128,8 @@ public sealed class SentryWindow : Window
         _empty = new TextBlock { Text = "No PCs found yet. Each PC needs the Production+ agent running (tray icon), on this network.", Style = (Style)FindResource("Hint"), Margin = new Thickness(28, 24, 28, 0) };
         var body = new StackPanel(); body.Children.Add(_empty); body.Children.Add(_panel);
         root.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        Content = root;
+        // a faint watchtower behind everything: Sentry+'s mark, drawn in the theme's text colour so it follows light and dark
+        Content = new Grid { Children = { Watchtower(), root } };
 
         try { if (!local && File.Exists(ConfigPath)) { _cfg = JsonSerializer.Deserialize<SentryConfig>(File.ReadAllText(ConfigPath)) ?? new(); foreach (var k in _cfg.Pcs) AddPc(k); } } catch { }
         _timer.Tick += (_, _) => Tick();
@@ -134,6 +140,91 @@ public sealed class SentryWindow : Window
     }
 
     private static void Dock_(DockPanel p, UIElement e, Dock d) { DockPanel.SetDock(e, d); p.Children.Add(e); }
+
+    private UIElement Watchtower() => Watchtower(Res("Text"), Res("Bg"));
+
+    /// <summary>
+    /// Sentry+'s mark: an octagonal concrete lookout tower (column, platform with railing and floodlights, glazed cabin, cap),
+    /// drawn as flat-shaded facets so it reads as 3D. Each facet is backed with the window colour so nearer parts hide farther ones;
+    /// the whole thing is then drawn at a few percent, in the theme's text colour, so it follows light and dark.
+    /// </summary>
+    internal static FrameworkElement Watchtower(Brush ink, Brush bg)
+    {
+        const double Cx = 170, Cy = 500, Tilt = 0.32, Turn = 8 * Math.PI / 180;     // a slight look from above, turned a little
+        var c = new Canvas { Width = 340, Height = 540 };
+        Point P(double r, double ang, double y) => new(Cx + r * Math.Cos(ang + Turn), Cy - y + r * Math.Sin(ang + Turn) * Tilt);
+        double V(int i) => (22.5 + 45 * i) * Math.PI / 180;                          // octagon corners
+        double Facing(int i) => Math.Sin((45 + 45 * i) * Math.PI / 180 + Turn);       // > 0: the face looks towards us
+        double Shade(int i) => 0.75 - 0.5 * (Math.Cos((45 + 45 * i) * Math.PI / 180 + Turn - 2.4) + 1) / 2;   // light from the front left
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        string Poly(params Point[] p) => "M" + string.Join(" L", p.Select(q => q.X.ToString("0.#", inv) + "," + q.Y.ToString("0.#", inv))) + " Z";
+        void Add(string data, double fill, bool back = true, double edge = 0.55, double width = 0.9)
+        {
+            var g = Geometry.Parse(data);
+            if (back) c.Children.Add(new System.Windows.Shapes.Path { Data = g, Fill = bg });
+            if (fill > 0) c.Children.Add(new System.Windows.Shapes.Path { Data = g, Fill = ink, Opacity = fill });
+            if (edge > 0) c.Children.Add(new System.Windows.Shapes.Path { Data = g, Stroke = ink, StrokeThickness = width, Opacity = edge, StrokeLineJoin = PenLineJoin.Round });
+        }
+        void Prism(double r, double y0, double y1, double top = 0.12, bool seams = false)
+        {
+            foreach (int i in Enumerable.Range(0, 8).Where(i => Facing(i) > 0).OrderBy(Facing))
+                Add(Poly(P(r, V(i), y0), P(r, V(i + 1), y0), P(r, V(i + 1), y1), P(r, V(i), y1)), Shade(i));
+            if (top >= 0) Add(Poly(Enumerable.Range(0, 8).Select(i => P(r, V(i), y1)).ToArray()), top);
+            if (seams) foreach (int i in Enumerable.Range(0, 8).Where(i => Facing(i) > 0)) Add($"M{F(P(r, V(i), (y0 + y1) / 2))} L{F(P(r, V(i + 1), (y0 + y1) / 2))}", 0, false, 0.5);
+        }
+        string F(Point q) => q.X.ToString("0.#", inv) + "," + q.Y.ToString("0.#", inv);
+        void Rail(bool front)
+        {
+            const double R = 146, Y = 346, H = 32;
+            foreach (int i in Enumerable.Range(0, 8).Where(i => Facing(i) > 0 == front))
+                Add($"M{F(P(R, V(i), Y + H))} L{F(P(R, V(i + 1), Y + H))} M{F(P(R, V(i), Y + H / 2))} L{F(P(R, V(i + 1), Y + H / 2))} M{F(P(R, V(i), Y))} L{F(P(R, V(i), Y + H))} M{F(P(R, V(i + 1), Y))} L{F(P(R, V(i + 1), Y + H))}", 0, false, front ? 0.8 : 0.4, 1.4);
+        }
+
+        // ground shadow, falling to the back left
+        Add(Poly(Enumerable.Range(0, 8).Select(i => { var q = P(78, V(i), 0); return new Point(q.X - 70, q.Y - 6); }).Concat(Enumerable.Range(0, 8).Select(i => P(78, V(7 - i), 0))).ToArray()), 0.18, false, 0);
+        Prism(70, 0, 330, -1, seams: true);         // column, with its pour line half way up
+        Rail(front: false);
+        Prism(150, 330, 346, 0.1);                  // platform slab
+        Prism(90, 346, 384, -1);                    // cabin wall
+        // glazed band: corner posts and dark glass on each face we can see
+        foreach (int i in Enumerable.Range(0, 8).Where(i => Facing(i) > 0).OrderBy(Facing))
+        {
+            Add(Poly(P(90, V(i), 384), P(90, V(i + 1), 384), P(90, V(i + 1), 444), P(90, V(i), 444)), Shade(i));
+            Point L(double t, double y) { var a = P(90, V(i), y); var b = P(90, V(i + 1), y); return new(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t); }
+            Add(Poly(L(0.1, 389), L(0.9, 389), L(0.9, 439), L(0.1, 439)), 0.85, false, 0.6);
+        }
+        Prism(112, 444, 460, -1);                   // cap edge, overhanging
+        foreach (int i in Enumerable.Range(0, 8).Where(i => Facing(i) > -0.95).OrderBy(i => Math.Sin(V(i) + Turn + 0.39)))
+            Add(Poly(P(112, V(i), 460), P(112, V(i + 1), 460), new Point(Cx, Cy - 474)), 0.06 + 0.12 * (Math.Cos(V(i) + 0.39 + Turn - 2.4) + 1) / 2);
+        Rail(front: true);
+        // floodlights on posts at the left, front and right corners of the railing, switched on: a glow and a beam fading out
+        var lamps = new[] { (ang: V(3) + 0.2, dir: 196.0), (ang: Math.PI / 2 - Turn, dir: 112.0), (ang: V(0) - 0.2, dir: 338.0) };
+        foreach (var (ang, dir) in lamps)
+        {
+            var top = P(146, ang, 346); top.Y -= 52;
+            double a0 = dir * Math.PI / 180, spread = 0.2, len = 330;
+            Point E(double da) => new(top.X + len * Math.Cos(a0 + da), top.Y + len * Math.Sin(a0 + da));
+            var fade = new LinearGradientBrush { MappingMode = BrushMappingMode.Absolute, StartPoint = top, EndPoint = new Point(top.X + len * Math.Cos(a0), top.Y + len * Math.Sin(a0)) };
+            fade.GradientStops.Add(new GradientStop(Color.FromArgb(255, 0, 0, 0), 0)); fade.GradientStops.Add(new GradientStop(Color.FromArgb(0, 0, 0, 0), 1));
+            c.Children.Add(new System.Windows.Shapes.Path { Data = Geometry.Parse(Poly(top, E(-spread), E(spread))), Fill = ink, Opacity = 0.42, OpacityMask = fade });
+        }
+        foreach (var (ang, _) in lamps)
+        {
+            var foot = P(146, ang, 346); var top = new Point(foot.X, foot.Y - 52);
+            Add($"M{F(foot)} L{F(top)}", 0, false, 0.85, 2.2);
+            var housing = new RectangleGeometry(new Rect(top.X - 13, top.Y - 11, 26, 22), 3, 3);
+            c.Children.Add(new System.Windows.Shapes.Path { Data = housing, Fill = bg });
+            c.Children.Add(new System.Windows.Shapes.Path { Data = housing, Fill = ink, Opacity = 0.55 });
+            var glow = new RadialGradientBrush(Color.FromArgb(255, 0, 0, 0), Color.FromArgb(0, 0, 0, 0));
+            c.Children.Add(new System.Windows.Shapes.Path { Data = new EllipseGeometry(top, 30, 26), Fill = ink, Opacity = 0.5, OpacityMask = glow });
+            c.Children.Add(new System.Windows.Shapes.Path { Data = new EllipseGeometry(top, 10, 8), Fill = ink, Opacity = 1 });     // the lit lamp face
+        }
+        return new Viewbox
+        {
+            Child = c, Stretch = Stretch.Uniform, Opacity = 0.07, IsHitTestVisible = false,
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 110, 40, 0), MaxHeight = 680,
+        };
+    }
 
     // ------------------------------------------------------------ finding PCs
     private async Task Listen()
@@ -184,6 +275,15 @@ public sealed class SentryWindow : Window
         int on = _pcs.Count(p => p.Online), old = _pcs.Count(p => p.Online && p.State?.Version != _version);
         _summary.Text = $"{on} of {_pcs.Count} PC{(_pcs.Count == 1 ? "" : "s")} online, this is version {_version}" + (old > 0 ? $", {old} on a different version" : "");
         _summary.Foreground = Res(old > 0 ? "Warn" : "Dim");
+        _ = ShowRecorder();
+    }
+
+    private async Task ShowRecorder()
+    {
+        var s = await RecorderWindow.Fetch();
+        string t = RecorderWindow.Summary(s);
+        _rec.Content = t;
+        _rec.Foreground = Res(t.Contains('⚠') ? "Bad" : t.Contains('●') ? "Live" : "Text");
     }
 
     private async Task Poll(Pc pc)
@@ -223,7 +323,7 @@ public sealed class SentryWindow : Window
         string m = s.Machine;
         // what the agent saw: only events newer than the last poll, and nothing from before Sentry+ was opened
         if (pc.Boot == s.Boot)
-            foreach (var e in s.Events.Where(e => e.Seq > pc.Seq)) { if (e.Kind == "restarted") Log($"{m}: {e.Text}"); else Alert($"{m}: {e.Text}"); }
+            foreach (var e in s.Events.Where(e => e.Seq > pc.Seq)) { if (e.Kind is "restarted" or "info") Log($"{m}: {e.Text}"); else Alert($"{m}: {e.Text}"); }
         pc.Boot = s.Boot; pc.Seq = s.Events.Count > 0 ? s.Events.Max(e => e.Seq) : 0;
 
         var now = new Dictionary<string, int>();

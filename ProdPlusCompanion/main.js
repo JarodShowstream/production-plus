@@ -5,6 +5,7 @@
  *   Timer+  (ws://host:9093/ws)   timers and clocks
  *   PPT+    (ws://host:9090/ws)   slides, notes, teleprompter
  *   Prompt+ (ws://host:9091/ws)   prompter
+ *   Sentry+ recorder (http://host:9089/api/agent/recorder, polled)   is vMix recording (read-only)
  * New apps or features = a new entry in APPS plus its actions/variables below.
  *
  * Self-contained: implements Companion's module host protocol (nodejs-ipc, API 1.x) directly, so the
@@ -219,6 +220,67 @@ class ProductionPlus {
 		this.blinkTimer = null
 		this.timer = null // last Timer+ state message
 		this.custom = [] // the timers added in Timer+: { id, name, mode }. Kept while Timer+ is off, so the lists don't empty
+		this.rec = null // last Sentry+ recorder state, null when its agent doesn't answer
+		this.recTimer = null
+	}
+
+	// -------------------------------------------------------------------------------- Sentry+ recorder (read-only)
+	startRecorder() {
+		if (this.recTimer) clearInterval(this.recTimer)
+		this.recTimer = null
+		this.rec = null
+		if (!this.config.recOn) return this.showRecorder()
+		const host = (this.config.recHost || this.config.host || '127.0.0.1').trim()
+		const poll = async () => {
+			let s = null
+			try {
+				const r = await fetch(`http://${host}:9089/api/agent/recorder`, { signal: AbortSignal.timeout(1500) })
+				if (r.ok) s = await r.json()
+			} catch {}
+			if (!s && this.rec) this.log('warn', `Sentry+ recorder: no answer from the Production+ agent on ${host}`)
+			this.rec = s
+			this.showRecorder()
+		}
+		poll()
+		this.recTimer = setInterval(poll, 2000)
+	}
+
+	/** Target n (1-based) as one word or two: REC, MC, REC+MC, off, NOT REC, no vMix. */
+	recWord(t) {
+		if (!t) return ''
+		if (!t.reachable) return 'no vMix'
+		const on = [t.record && t.recording ? 'REC' : null, t.multiCorder && t.multiCording ? 'MC' : null].filter(Boolean).join('+')
+		if (t.missing) return on ? on + ' (part)' : 'NOT REC'
+		return on || 'off'
+	}
+
+	showRecorder() {
+		const s = this.rec
+		const time = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '')
+		const v = {
+			rec_status: !this.config.recOn ? 'off' : !s ? 'offline' : !s.armed ? 'disarmed' : (s.targets || []).some((t) => t.missing) ? 'missing' : 'armed',
+			rec_next: s && s.next ? time(s.next.at) : '',
+			rec_next_label: s && s.next ? s.next.label : '',
+		}
+		for (let i = 1; i <= 4; i++) {
+			const t = s && s.targets && s.targets[i - 1]
+			v[`rec_${i}_name`] = t ? t.name : ''
+			v[`rec_${i}_state`] = this.recWord(t)
+		}
+		this.setVars(v)
+		// the feedbacks' PC lists show the names from Sentry+: offer them again when they change
+		const names = JSON.stringify(((s && s.targets) || []).map((t) => t.name))
+		if (names !== this.recNames && this.fbDefs) {
+			this.recNames = names
+			this.defineAll()
+		}
+		this.checkFeedbacks()
+	}
+
+	/** Targets picked by a feedback's option: 'any' or a 1-based number. */
+	recTargets(which) {
+		const all = (this.rec && this.rec.targets) || []
+		return which === 'any' || !which ? all : all.slice(Number(which) - 1, Number(which))
 	}
 
 	/** One added timer's live state, or undefined. */
@@ -251,6 +313,7 @@ class ProductionPlus {
 		await this.ipc.call('upgradedItems', { updatedActions: {}, updatedFeedbacks: {} }).catch(() => {})
 		this.defineAll()
 		this.connectAll()
+		this.startRecorder()
 		this.blinkTimer = setInterval(() => this.onBlink(), 500)
 		// feedback instances that already exist on buttons
 		setImmediate(() => this.updateFeedbacks(p.feedbacks || {}))
@@ -264,10 +327,12 @@ class ProductionPlus {
 			this.ipc.send('setPresetDefinitions', { presets: require('./presets.js')(C, this.label, this.custom) })
 		}
 		this.connectAll()
+		this.startRecorder()
 	}
 
 	async destroy() {
 		if (this.blinkTimer) clearInterval(this.blinkTimer)
+		if (this.recTimer) clearInterval(this.recTimer)
 		for (const l of Object.values(this.links)) l.stop()
 	}
 
@@ -281,6 +346,8 @@ class ProductionPlus {
 			{ type: 'number', id: 'pptPort', label: 'PPT+ remote port', width: 4, default: 9090, min: 1, max: 65535 },
 			{ type: 'checkbox', id: 'promptOn', label: 'Prompt+', width: 2, default: true },
 			{ type: 'number', id: 'promptPort', label: 'Prompt+ remote port', width: 4, default: 9091, min: 1, max: 65535 },
+			{ type: 'checkbox', id: 'recOn', label: 'Sentry+ recorder', width: 2, default: false },
+			{ type: 'textinput', id: 'recHost', label: 'PC whose Sentry+ holds the record schedule (empty: the PC above)', width: 10, default: '' },
 		].map((f) => ({ ...f, isVisibleFn: undefined }))
 	}
 
@@ -351,6 +418,7 @@ class ProductionPlus {
 		this.blink = !this.blink
 		const t = this.timer && this.timer.timer
 		if (!t || t.over || !t.running) this.checkFeedbacks('timer_main')
+		this.checkFeedbacks('rec_alarm')
 	}
 
 	// -------------------------------------------------------------------------------- variables
@@ -375,6 +443,13 @@ class ProductionPlus {
 			['prompt_speed', 'Prompt+: speed'],
 			['prompt_section', 'Prompt+: section'],
 			['prompt_connected', 'Prompt+ connected (yes/no)'],
+			['rec_status', 'Sentry+ recorder: off, offline, disarmed, armed, missing (should be recording but isn\'t)'],
+			['rec_next', 'Sentry+ recorder: next start time'],
+			['rec_next_label', 'Sentry+ recorder: what the next start is for'],
+			...[1, 2, 3, 4].flatMap((i) => [
+				[`rec_${i}_name`, `Sentry+ recorder: vMix PC ${i} name`],
+				[`rec_${i}_state`, `Sentry+ recorder: vMix PC ${i} (REC, MC, REC+MC, off, NOT REC, no vMix)`],
+			]),
 			...this.custom.flatMap((c) => [
 				[`custom_${c.id}`, `Custom timer ${c.name}: display`],
 				[`custom_${c.id}_name`, `Custom timer ${c.name}: name`],
@@ -543,6 +618,13 @@ class ProductionPlus {
 	// -------------------------------------------------------------------------------- feedbacks
 	feedbackDefs() {
 		const t = () => this.timer && this.timer.timer
+		const recPick = {
+			type: 'dropdown',
+			id: 'which',
+			label: 'vMix PC (in the order of Sentry+\'s recorder list)',
+			default: 'any',
+			choices: [{ id: 'any', label: 'Any PC' }, ...[1, 2, 3, 4].map((i) => ({ id: String(i), label: `vMix PC ${i}` + (this.rec && this.rec.targets && this.rec.targets[i - 1] ? `: ${this.rec.targets[i - 1].name}` : '') }))],
+		}
 		return {
 			timer_main: {
 				type: 'advanced',
@@ -647,6 +729,38 @@ class ProductionPlus {
 				defaultStyle: { bgcolor: C.green, color: C.white },
 				options: [{ type: 'dropdown', id: 'app', label: 'App', default: 'timer', choices: Object.entries(APPS).map(([id, a]) => ({ id, label: a.name })) }],
 				cb: (fb) => !!(this.links[fb.options.app] && this.links[fb.options.app].connected),
+			},
+			rec_recording: {
+				type: 'boolean',
+				name: 'Sentry+ recorder: vMix is recording',
+				description: 'From the Sentry+ recorder. "Any PC" is true when at least one is recording.',
+				defaultStyle: { bgcolor: C.brightRed, color: C.white },
+				options: [
+					recPick,
+					{ type: 'dropdown', id: 'mode', label: 'Recording', default: 'either', choices: [{ id: 'either', label: 'Record or MultiCorder' }, { id: 'record', label: 'Record' }, { id: 'mc', label: 'MultiCorder' }] },
+				],
+				cb: (fb) =>
+					this.recTargets(fb.options.which).some((t) => t.reachable && (fb.options.mode === 'record' ? t.recording : fb.options.mode === 'mc' ? t.multiCording : t.recording || t.multiCording)),
+			},
+			rec_alarm: {
+				type: 'advanced',
+				name: 'Sentry+ recorder: Alarm (flashes when it should be recording but isn\'t)',
+				description: 'Flashes red and yellow during a start time while a vMix PC isn\'t recording or can\'t be reached. Grey when the recorder is off or its agent doesn\'t answer.',
+				options: [recPick],
+				cb: (fb) => {
+					if (!this.rec || !this.rec.armed) return { bgcolor: C.grey, color: C.dim }
+					const ts = this.recTargets(fb.options.which)
+					const bad = ts.some((t) => t.missing || (!t.reachable && this.rec.active))
+					if (bad) return this.blink ? { bgcolor: C.yellow, color: C.brightRed } : { bgcolor: C.brightRed, color: C.yellow }
+					return ts.some((t) => t.reachable && (t.recording || t.multiCording)) ? { bgcolor: C.brightRed, color: C.white } : { bgcolor: C.black, color: C.white }
+				},
+			},
+			rec_unreachable: {
+				type: 'boolean',
+				name: 'Sentry+ recorder: vMix can\'t be reached',
+				defaultStyle: { bgcolor: C.orange, color: C.black },
+				options: [recPick],
+				cb: (fb) => !this.rec || this.recTargets(fb.options.which).some((t) => !t.reachable),
 			},
 			ppt_auto: { type: 'boolean', name: 'PPT+: Notes auto-scroll is on', defaultStyle: { bgcolor: C.pink, color: C.white }, options: [], cb: () => !!(this.links.ppt.state && this.links.ppt.state.playing) },
 			prompt_playing: { type: 'boolean', name: 'Prompt+: Playing', defaultStyle: { bgcolor: C.emerald, color: C.white }, options: [], cb: () => !!(this.links.prompt.state && this.links.prompt.state.playing) },

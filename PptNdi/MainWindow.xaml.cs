@@ -74,6 +74,7 @@ public partial class MainWindow : Window, IAppHost
             if (styleChanged) _engine?.Notes?.ApplyStyle(_s);
             if (values.EnumerateObject().Any(p => p.Name == "VoiceSource")) RefreshVoiceSources();
             _engine?.Voice?.Configure(_s);
+            _clicker?.Apply(_s);
             _s.Save();
             if (restart) await RestartOutputs();
         });
@@ -87,6 +88,7 @@ public partial class MainWindow : Window, IAppHost
 
     private Settings _s = Settings.Load();
     private Engine? _engine;
+    private Clicker? _clicker;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private readonly DispatcherTimer _applyTimer = new() { Interval = TimeSpan.FromMilliseconds(120) };
     private bool _closing, _loading;
@@ -115,7 +117,7 @@ public partial class MainWindow : Window, IAppHost
         ShowDeckConfig();
         _timer.Tick += (_, _) => RefreshStatus();
         _applyTimer.Tick += (_, _) => { _applyTimer.Stop(); _engine?.Notes?.ApplyStyle(_s); _s.Save(); };
-        SourceInitialized += (_, _) => UseDarkTitleBar();
+        SourceInitialized += (_, _) => { UseDarkTitleBar(); _clicker = new Clicker(() => _engine?.Monitor); _clicker.Apply(_s); };
         Loaded += async (_, _) => await StartEngine();
         Closing += OnClosing;
     }
@@ -180,6 +182,8 @@ public partial class MainWindow : Window, IAppHost
         var devs = (List<Dev>)AudioDevice.ItemsSource;
         AudioDevice.SelectedItem = devs.FirstOrDefault(d => d.Id == _s.AudioDeviceId) ?? devs[0];
         RemotePort.Text = _s.RemotePort.ToString();
+        ClickerEnabled.IsChecked = _s.ClickerEnabled; ClickerNext.Text = _s.ClickerNext; ClickerBack.Text = _s.ClickerBack;
+        ClickerVmix.IsChecked = _s.ClickerVmix; ClickerVmixHost.Text = _s.ClickerVmixHost; ClickerVmixInput.Text = _s.ClickerVmixInput.ToString();
 
         var fonts = (List<string>)NotesFont.ItemsSource;
         if (!fonts.Contains(_s.NotesFont)) _s.NotesFont = fonts.Contains("Segoe UI") ? "Segoe UI" : fonts.FirstOrDefault() ?? "Segoe UI";
@@ -253,6 +257,33 @@ public partial class MainWindow : Window, IAppHost
         _engine?.Notes?.SetPrompter(_s.PrompterFlipH, _s.PrompterFlipV, _s.PrompterSideMargin);
         _applyTimer.Stop(); _applyTimer.Start();
         BuildAppJson();
+    }
+
+    // ---------------- clicker ----------------
+    private void Clicker_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loading || !IsLoaded) return;
+        _s.ClickerEnabled = ClickerEnabled.IsChecked == true;
+        _s.ClickerVmix = ClickerVmix.IsChecked == true;
+        _s.ClickerVmixHost = ClickerVmixHost.Text.Trim();
+        if (int.TryParse(ClickerVmixInput.Text, out var n) && n > 0) _s.ClickerVmixInput = n;
+        ClickerVmixInput.Text = _s.ClickerVmixInput.ToString();
+        _clicker?.Apply(_s);
+        _s.Save();
+    }
+
+    // while a key box has focus the hotkeys are released, so pressing the clicker types its key into the box
+    private void ClickerKey_Focus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e) => _clicker?.Pause(true);
+    private void ClickerKey_Blur(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e) { _clicker?.Apply(_s); _clicker?.Pause(false); }
+    private void ClickerKey_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Tab) return;
+        e.Handled = true;
+        if (Clicker.Format(e) is not { } k) return;
+        var box = (System.Windows.Controls.TextBox)sender;
+        box.Text = k;
+        if (box == ClickerNext) _s.ClickerNext = k; else _s.ClickerBack = k;
+        _s.Save(); _clicker?.Apply(_s);
     }
 
     // ---------------- voice follow ----------------
@@ -431,6 +462,7 @@ public partial class MainWindow : Window, IAppHost
     private void RefreshStatus()
     {
         var e = _engine;
+        if (_clicker != null) ClickerState.Text = _clicker.Status;
         if (e == null) return;
         SyncFromRemote();
 
@@ -568,6 +600,7 @@ public partial class MainWindow : Window, IAppHost
         if (_closing) return;
         e.Cancel = true;
         _closing = true;
+        _clicker?.Dispose();
         SyncFromRemote();
         ReadStyle();
         _s.Save();

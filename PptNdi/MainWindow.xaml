@@ -390,6 +390,41 @@
             </TabItem>
 
             <!-- OUTPUTS -->
+            <TabItem Header="Clicker">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <Border Style="{StaticResource CardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="Clicker keys" Style="{StaticResource Section}" Margin="0,0,0,10"/>
+                                <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Text="Keep the PerfectCue on its normal keys (Right and Left arrow), so it still works on any computer. While a slide show runs on this PC, PPT+ makes sure a click reaches PowerPoint even when another window is in front. With PowerPoint in front, or with no slide show, PPT+ leaves the keys alone. If PPT+ is closed the clicker works as normal. To use other keys, click a box below and press the button on the clicker."/>
+                                <CheckBox x:Name="ClickerEnabled" Content="Use clicker keys" Margin="0,12,0,10" Checked="Clicker_Changed" Unchecked="Clicker_Changed"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <TextBlock Text="Next slide" Style="{StaticResource Label}" Width="120"/>
+                                    <TextBox x:Name="ClickerNext" Width="180" IsReadOnly="True" PreviewKeyDown="ClickerKey_KeyDown" GotKeyboardFocus="ClickerKey_Focus" LostKeyboardFocus="ClickerKey_Blur"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="Previous slide" Style="{StaticResource Label}" Width="120"/>
+                                    <TextBox x:Name="ClickerBack" Width="180" IsReadOnly="True" PreviewKeyDown="ClickerKey_KeyDown" GotKeyboardFocus="ClickerKey_Focus" LostKeyboardFocus="ClickerKey_Blur"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="Only when on air in vMix" Style="{StaticResource Section}" Margin="0,0,0,10"/>
+                                <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Text="Two laptops on one PerfectCue (USB A to one, B to the other): turn this on in PPT+ on both. While its vMix input is off air, a laptop blocks the clicker's keys during its slide show, so you can preload the next deck. The keyboard's arrow keys are blocked there too then: use Home, the mouse, or the buttons in PPT+. If vMix can't be reached, both laptops respond, as they do without PPT+."/>
+                                <CheckBox x:Name="ClickerVmix" Content="Only when this PC's vMix input is on program" Margin="0,12,0,10" Checked="Clicker_Changed" Unchecked="Clicker_Changed"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <TextBlock Text="vMix PC (IP)" Style="{StaticResource Label}" Width="120"/>
+                                    <TextBox x:Name="ClickerVmixHost" Width="180" LostFocus="Clicker_Changed"/>
+                                    <TextBlock Text="Input number" Style="{StaticResource Label}" Margin="20,0,10,0"/>
+                                    <TextBox x:Name="ClickerVmixInput" Width="60" LostFocus="Clicker_Changed"/>
+                                </StackPanel>
+                                <TextBlock x:Name="ClickerState" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
             <TabItem Header="Outputs and audio">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel>

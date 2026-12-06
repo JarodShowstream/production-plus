@@ -53,7 +53,7 @@ public sealed partial class PptMonitor : IDisposable
     private int _pendingSlideMove;
 
     /// <summary>Advance (+1) or go back (-1) a slide/build. Runs on the monitor thread.</summary>
-    public void RequestSlideMove(int dir) => Interlocked.Add(ref _pendingSlideMove, Math.Sign(dir));
+    public void RequestSlideMove(int dir) { Interlocked.Add(ref _pendingSlideMove, Math.Sign(dir)); _wake.Set(); }
 
     private void DoSlideMoves()
     {
