@@ -305,7 +305,7 @@ public static class Agenda
     }
 }
 
-/// <summary>Finds vMix on the network: asks port 8088 (vMix's Web Controller, read-only /api) on this PC, on every address in this PC's
+/// <summary>Finds vMix on the network: asks ports 8088 and 8089 (vMix's Web Controller, read-only /api) on this PC, on every address in this PC's
 /// own /24 networks, and on the PCs Sentry+ knows. Names come from the network (DNS / NetBIOS), else the IP.</summary>
 public static class VmixFinder
 {
@@ -327,21 +327,24 @@ public static class VmixFinder
 
         using var http = new HttpClient { Timeout = TimeSpan.FromMilliseconds(700) };
         using var gate = new SemaphoreSlim(64);
-        var found = await Task.WhenAll(ips.Select(async ip =>
+        // shortcut: only vMix's default 8088 and 8089 (a common move off 8088); any other port needs the address typed with :port
+        var found = await Task.WhenAll(ips.SelectMany(ip => new[] { 8088, 8089 }, (ip, port) => (ip, port)).Select(async a =>
         {
+            var (ip, port) = a;
+            string host = port == 8088 ? ip : $"{ip}:{port}";
             await gate.WaitAsync(ct);
             try
             {
-                using var r = await http.GetAsync($"http://{ip}:8088/api/", ct);
-                if (r.StatusCode == HttpStatusCode.Unauthorized) return new Found(await NameOf(ip), ip, "");
+                using var r = await http.GetAsync($"http://{ip}:{port}/api/", ct);
+                if (r.StatusCode == HttpStatusCode.Unauthorized) return new Found(await NameOf(ip), host, "");
                 if (!r.IsSuccessStatusCode) return null;
                 var x = XDocument.Parse(await r.Content.ReadAsStringAsync(ct));
-                return x.Root?.Name.LocalName == "vmix" ? new Found(await NameOf(ip), ip, x.Root.Element("version")?.Value ?? "?") : null;
+                return x.Root?.Name.LocalName == "vmix" ? new Found(await NameOf(ip), host, x.Root.Element("version")?.Value ?? "?") : null;
             }
             catch { return null; }
             finally { gate.Release(); }
         }));
-        return found.OfType<Found>().OrderBy(f => f.Host != "127.0.0.1").ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        return found.OfType<Found>().OrderBy(f => !f.Host.StartsWith("127.0.0.1")).ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     private static async Task<string> NameOf(string ip)

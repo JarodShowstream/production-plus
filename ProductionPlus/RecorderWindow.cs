@@ -140,7 +140,7 @@ public sealed class RecorderWindow : Window
         }
         catch (Exception ex) { _scan.Text = "Couldn't search the network: " + ex.Message; }
         finally { _scanning = false; }
-        ShowTargets();
+        if (!_targets.IsKeyboardFocusWithin) ShowTargets(); // rebuilding would wipe what's being typed; the lists refill on opening anyway
     }
 
     private void ShowTargets()
@@ -160,6 +160,10 @@ public sealed class RecorderWindow : Window
             var host = new ComboBox { IsEditable = true, Width = 330, ToolTip = "Pick a vMix found on the network, or type its IP (add :port if not 8088)", VerticalContentAlignment = VerticalAlignment.Center };
             foreach (var v in _vmix) host.Items.Add(v.Display);
             host.Text = _vmix.FirstOrDefault(v => v.Host == t.Host)?.Display ?? t.Host;
+            host.DropDownOpened += (_, _) =>
+            {
+                string typed = host.Text; host.Items.Clear(); foreach (var v in _vmix) host.Items.Add(v.Display); host.Text = typed;
+            };
             host.SelectionChanged += (_, _) =>
             {
                 if (host.SelectedIndex < 0) return;
