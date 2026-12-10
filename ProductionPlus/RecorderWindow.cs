@@ -80,19 +80,16 @@ public sealed class RecorderWindow : Window
         body.Children.Add(Section("Start times"));
         body.Children.Add(Hint("When recording must be running. Agenda times record the lead time early; changing the minutes above moves them all. Past ones stay listed (dimmed)."));
         body.Children.Add(_starts);
-        var day = new DatePicker { SelectedDate = DateTime.Today, Width = 140 };
-        // pick from the list (every 15 minutes) or type: typing "1:3" jumps to 1:30 PM
-        var time = new ComboBox { IsEditable = true, Width = 120, ToolTip = "Pick a time, or type one: 10:30, 1:15 pm or 13:15", VerticalContentAlignment = VerticalAlignment.Center };
-        for (int m = 6 * 60; m < 24 * 60; m += 15) time.Items.Add(DateTime.Today.AddMinutes(m).ToString("h:mm tt", CultureInfo.CurrentCulture));
-        var timeBad = new TextBlock { Text = "Pick or type a time", Foreground = Res("Bad"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
-        var label = new TextBox { Width = 220, ToolTip = "What it's for (optional)", VerticalContentAlignment = VerticalAlignment.Center };
-        body.Children.Add(Row(new TextBlock { Text = "Record from (exact)", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) }, day, Gap(), Hinted(time, "e.g. 8:50 AM"), Gap(), Hinted(label, "e.g. Doors open, day 2"),
+        var day = new DatePicker { SelectedDate = DateTime.Today, Width = 140, VerticalAlignment = VerticalAlignment.Center };
+        var next = DateTime.Now.AddMinutes(15 - DateTime.Now.Minute % 15);
+        var time = new TimeBox { Value = new TimeSpan(next.Hour, next.Minute, 0) };
+        var label = new TextBox { Width = 300, ToolTip = "What it's for (optional)", VerticalContentAlignment = VerticalAlignment.Center };
+        body.Children.Add(Row(new TextBlock { Text = "Record from (exact)", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) }, day, Gap(), Gap(), time));
+        body.Children.Add(Row(new Border { Width = 128 }, Hinted(label, "What it's for, e.g. Doors open, day 2"),
             Btn("Add", () =>
             {
-                if (day.SelectedDate is not { } d || !TryTime(time.Text, out var t)) { timeBad.Visibility = Visibility.Visible; return; }
-                timeBad.Visibility = Visibility.Collapsed;
-                AddStart(d.Date + t, label.Text.Trim().Length > 0 ? label.Text.Trim() : "Added by hand", exact: true); time.SelectedIndex = -1; time.Text = ""; label.Clear();
-            }), timeBad));
+                AddStart((day.SelectedDate ?? DateTime.Today).Date + time.Value, label.Text.Trim().Length > 0 ? label.Text.Trim() : "Added by hand", exact: true); label.Clear();
+            })));
 
         body.Children.Add(Section("From the client's agenda"));
         body.Children.Add(Hint("Open the client's run of show (Word, Excel or CSV), or paste its text (from a PDF or email). It suggests a start for the first item "
@@ -120,12 +117,6 @@ public sealed class RecorderWindow : Window
         catch (Exception ex) { MessageBox.Show(this, "Couldn't save the recorder schedule: " + ex.Message, "Sentry+", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
-    private static bool TryTime(string s, out TimeSpan t)
-    {
-        t = default; s = s.Trim();
-        if (DateTime.TryParse(s, CultureInfo.CurrentCulture, DateTimeStyles.NoCurrentDateDefault, out var d) || DateTime.TryParseExact(s, new[] { "HHmm", "Hmm" }, CultureInfo.InvariantCulture, DateTimeStyles.NoCurrentDateDefault, out d)) { t = d.TimeOfDay; return true; }
-        return false;
-    }
 
     // ------------------------------------------------------------ vMix PCs
     private async Task Scan()
@@ -196,6 +187,25 @@ public sealed class RecorderWindow : Window
         Save(); ShowStarts();
     }
 
+    private RecorderStart? _editing;
+
+    /// <summary>A hand-set time opened for editing: day, time and label, saved in place.</summary>
+    private Border Editor(RecorderStart s)
+    {
+        var day = new DatePicker { SelectedDate = s.At.Date, Width = 140, VerticalAlignment = VerticalAlignment.Center };
+        var time = new TimeBox { Value = s.At.TimeOfDay };
+        var label = new TextBox { Text = s.Label, Width = 300, VerticalContentAlignment = VerticalAlignment.Center };
+        var box = new StackPanel();
+        box.Children.Add(Row(day, Gap(), Gap(), time));
+        box.Children.Add(Row(label, Btn("Save", () =>
+        {
+            s.At = (day.SelectedDate ?? s.At).Date + time.Value;
+            if (label.Text.Trim().Length > 0) s.Label = label.Text.Trim();
+            _editing = null; _cfg.Starts.Sort((a, b) => a.At.CompareTo(b.At)); Save(); ShowStarts();
+        }), Btn("Cancel", () => { _editing = null; ShowStarts(); })));
+        return new Border { Child = box, BorderBrush = Res("Accent"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 4, 0, 4) };
+    }
+
     private void ShowStarts()
     {
         _starts.Children.Clear();
@@ -206,7 +216,10 @@ public sealed class RecorderWindow : Window
             bool past = s.RecordAt(lead) + Recorder.Window < now;
             var when = new TextBlock { Text = s.RecordAt(lead).ToString("ddd MMM d   h:mm tt"), Width = 190, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
             var what = new TextBlock { Text = (s.Exact ? "" : $"{s.At:h:mm tt} on the agenda: ") + s.Label, Width = 380, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = s.Label, VerticalAlignment = VerticalAlignment.Center };
-            var row = Row(when, what, Btn("Remove", () => { _cfg.Starts.Remove(s); Save(); ShowStarts(); }));
+            if (s == _editing) { _starts.Children.Add(Editor(s)); continue; }
+            var row = Row(when, what);
+            if (s.Exact) row.Children.Add(Btn("Edit", () => { _editing = s; ShowStarts(); }, "Change this time or its label"));
+            row.Children.Add(Btn("Remove", () => { _cfg.Starts.Remove(s); Save(); ShowStarts(); }));
             if (past) row.Opacity = 0.45;
             _starts.Children.Add(row);
         }
