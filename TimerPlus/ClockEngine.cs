@@ -49,6 +49,32 @@ public sealed class ClockEngine
         Sync();
     }
 
+    // ===================================================================== crash resume
+    /// <summary>A timer as it stood at a wall-clock moment, so a restarted Timer+ can carry on from it.</summary>
+    public sealed record LiveRun(bool Up, bool On, double Set, double Value, DateTime AtUtc);
+
+    public Dictionary<string, LiveRun> Live()
+    {
+        lock (_gate) { double t = Now; var w = DateTime.UtcNow; return _runs.ToDictionary(k => k.Key, k => new LiveRun(k.Value.Up, k.Value.On, k.Value.Set, k.Value.At(t), w)); }
+    }
+
+    /// <summary>Put timers back where they were, counting the time Timer+ was down (a running countdown kept going).</summary>
+    public void Resume(IReadOnlyDictionary<string, LiveRun> saved)
+    {
+        lock (_gate)
+        {
+            double t = Now;
+            foreach (var (id, s) in saved)
+            {
+                if (!_runs.TryGetValue(id, out var r) || r.Up != s.Up) continue;
+                double gone = Math.Max(0, (DateTime.UtcNow - s.AtUtc).TotalSeconds);
+                r.Set = s.Set; r.On = s.On; r.Anchor = t;
+                r.Value = s.On ? s.Value + (s.Up ? gone : -gone) : s.Value;
+            }
+        }
+        Changed?.Invoke();
+    }
+
     public void ApplySettings(Settings s)
     {
         lock (_gate) { _s = s; Sync(); }

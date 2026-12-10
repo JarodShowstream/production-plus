@@ -5,8 +5,12 @@ This module controls Timer+, PPT+ and Prompt+ from Companion. It has been
 tested on Companion 4.1.
 
 1. INSTALL THE MODULE
-   In Companion, open Modules, click "Import module package", and choose
-   showstream-productionplus-1.0.0.tgz from this folder.
+   Easiest: the Companion button in Production+ (or Timer+'s Companion tab).
+   It installs the module and moves any existing Production+ connection onto
+   it, removing older versions so Companion doesn't keep using an old one.
+   By hand: in Companion open Modules, click "Import module package", choose
+   the showstream-productionplus-*.tgz in this folder, then in Connections
+   open the Production+ connection and set its version to the newest.
 
 2. ADD THE CONNECTION
    Open Connections, add "Showstream: Production+" and set its label to

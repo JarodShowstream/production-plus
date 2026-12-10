@@ -103,6 +103,11 @@ public sealed class SentryWindow : Window
         _rec = new Button { Content = "Recorder", ToolTip = "Make sure vMix is recording at the show's start times", Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 18, 0), VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold };
         _rec.Click += (_, _) => { if (_recWin is { IsLoaded: true }) _recWin.Activate(); else { _recWin = new RecorderWindow(this); _recWin.Show(); } };
         DockPanel.SetDock(_rec, Dock.Right); head.Children.Add(_rec);
+        var ready = new Button { Content = "Show ready", ToolTip = "Make this PC show ready: power, notifications, updates, background apps", Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold };
+        ready.Click += (_, _) => new ShowReadyWindow(this).Show();
+        DockPanel.SetDock(ready, Dock.Right); head.Children.Add(ready);
+        var mode = new Showstream.Theming.ModeToggle { Folder = "ProductionPlus", Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+        DockPanel.SetDock(mode, Dock.Right); head.Children.Add(mode);
         var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         titles.Children.Add(new TextBlock { Text = "Sentry+", FontSize = 26, FontWeight = FontWeights.Bold, FontFamily = new FontFamily("Bahnschrift") });
         _summary = new TextBlock { Foreground = Res("Dim") }; titles.Children.Add(_summary);
@@ -523,6 +528,7 @@ public sealed class SentryWindow : Window
         menu.Items.Add(auto);
         more.Click += (_, _) => { menu.PlacementTarget = more; menu.IsOpen = true; };
         Dock_(row, more, Dock.Right);
+        Showstream.Theming.Mode.SetAdvanced(more, true);   // only holds "Restart after a crash"
         Dock_(row, a.Running ? Btn("Stop", $"Close {info.Name} on {pc.Known.Machine}", () => ConfirmStop(pc, info, a)) : Btn("Launch", $"Start {info.Name} on {pc.Known.Machine}", () => Send(pc, "launch?app=" + a.Id)), Dock.Right);
         if (a.Id == "ppt")
             Dock_(row, Btn("Decks", "Open, present and close PowerPoint files on " + pc.Known.Machine, () => { new DecksWindow(this, pc.Known, a).Show(); return Task.CompletedTask; }), Dock.Right);

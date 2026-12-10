@@ -62,7 +62,7 @@
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                 <Ellipse x:Name="NdiDot" Width="10" Height="10" Fill="{StaticResource Idle}" Margin="0,0,9,0"/>
                 <TextBlock x:Name="NdiStatus" Text="Starting…" Margin="0,0,18,0"/>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0"><th:SettingsMenu App="Timer+" Folder="TimerPlus"/><th:ThemeToggle/></StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0"><th:ModeToggle Folder="TimerPlus"/><th:SettingsMenu App="Timer+" Folder="TimerPlus"/><th:ThemeToggle/></StackPanel>
                 <Rectangle Width="59.7" Height="22" Opacity="0.7" Fill="{StaticResource Text}" VerticalAlignment="Center"><Rectangle.OpacityMask><ImageBrush ImageSource="Assets/showstream-white.png" Stretch="Uniform"/></Rectangle.OpacityMask></Rectangle>
             </StackPanel>
         </DockPanel>
@@ -118,7 +118,7 @@
                     <ScrollViewer x:Name="EditView" Visibility="Collapsed" VerticalScrollBarVisibility="Auto"><StackPanel x:Name="EditPanel" Margin="0,0,8,0"/></ScrollViewer>
                 </Grid>
             </TabItem>
-            <TabItem Header="Look">
+            <TabItem th:Mode.Advanced="True" Header="Look">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="0,0,8,0">
                         <Border Background="{StaticResource Checker}" Margin="0,0,0,4" MinHeight="120">
@@ -185,7 +185,7 @@
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
-            <TabItem Header="Colours">
+            <TabItem th:Mode.Advanced="True" Header="Colours">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="0,0,8,0">
                         <Border Style="{StaticResource CardStyle}" Padding="14">
@@ -220,7 +220,7 @@
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
-            <TabItem Header="Output">
+            <TabItem th:Mode.Advanced="True" Header="Output">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="0,0,8,0">
                         <Border Style="{StaticResource CardStyle}" Padding="14">

@@ -26,6 +26,7 @@
             </Button>
             <Border x:Name="SentryHelp" DockPanel.Dock="Right" Margin="18,0,0,0" VerticalAlignment="Center"/>
             <th:ThemeToggle DockPanel.Dock="Right" Margin="22,0,0,0" VerticalAlignment="Center"/>
+            <th:ModeToggle DockPanel.Dock="Right" Folder="ProductionPlus" Margin="22,0,0,0" VerticalAlignment="Center"/>
             <Rectangle Width="76.0" Height="28" Opacity="0.8" Fill="{StaticResource Text}" HorizontalAlignment="Right" VerticalAlignment="Center"><Rectangle.OpacityMask><ImageBrush ImageSource="Assets/showstream-white.png" Stretch="Uniform"/></Rectangle.OpacityMask></Rectangle>
         </DockPanel>
 
@@ -47,9 +48,10 @@
         <DockPanel Grid.Row="3" Margin="28,8,28,8">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                 <TextBlock x:Name="UpdateText" Foreground="{StaticResource Dim}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                <Button Content="Show ready" Background="Transparent" Click="ShowReady_Click" ToolTip="Make this PC show ready: power, notifications, updates, background apps"/>
                 <Button Content="Export all" Background="Transparent" Click="ExportAll_Click" ToolTip="Save every app's settings in one file, to move this setup to another PC"/>
                 <Button Content="Import all" Background="Transparent" Click="ImportAll_Click" ToolTip="Load a setup saved with Export all"/>
-                <Button x:Name="CompanionBtn" Content="Install Companion module" Background="Transparent" Click="Companion_Click"/>
+                <Button x:Name="CompanionBtn" th:Mode.Advanced="True" Content="Install Companion module" Background="Transparent" Click="Companion_Click"/>
                 <Button x:Name="UpdateBtn" Content="Check for updates" Background="Transparent" Margin="0,0,14,0" Click="Update_Click"/>
                 <TextBlock x:Name="VersionText" Foreground="{StaticResource Dim}" VerticalAlignment="Center"/>
             </StackPanel>

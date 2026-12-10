@@ -91,6 +91,7 @@ public sealed class RecorderWindow : Window
                 AddStart((day.SelectedDate ?? DateTime.Today).Date + time.Value, label.Text.Trim().Length > 0 ? label.Text.Trim() : "Added by hand", exact: true); label.Clear();
             })));
 
+        int agenda = body.Children.Count;
         body.Children.Add(Section("From the client's agenda"));
         body.Children.Add(Hint("Open the client's run of show (Word, Excel or CSV), or paste its text (from a PDF or email). It suggests a start for the first item "
             + "of each day and the first item after each break; recording starts the lead time set at the top before each. Untick anything that isn't right before adding."));
@@ -101,6 +102,7 @@ public sealed class RecorderWindow : Window
         _paste.Width = 780;
         body.Children.Add(Row(Btn("Open file…", Open), Btn("Find times in the text", Find), Btn("Add ticked start times", AddTicked)));
         body.Children.Add(_found);
+        for (int i = agenda; i < body.Children.Count; i++) Showstream.Theming.Mode.SetAdvanced(body.Children[i], true);
 
         ShowTargets(); ShowStarts();
         _ = Scan();

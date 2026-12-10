@@ -62,7 +62,7 @@ public sealed unsafe class NdiStillSender : IFrameSink, IDisposable
         {
             _wake.WaitOne(100);
             if (!_run) break;
-            int conn = Sender.Connections;
+            int conn = Sender.RawConnections;
             bool newRx = conn > lastConn;
             lastConn = conn;
             if (conn == 0) continue;                          // nobody watching: send nothing

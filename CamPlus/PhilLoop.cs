@@ -140,7 +140,7 @@ public sealed unsafe class PhilSender : IFrameSink, IDisposable
         int conn = 0, check = 0;
         while (_run)
         {
-            if (--check <= 0) { conn = Sender.Connections; check = 10; }
+            if (--check <= 0) { conn = Sender.RawConnections; check = 10; }
             if (conn == 0)
             {
                 // idle: hold position, restart in step when someone connects

@@ -40,6 +40,7 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\SettingsMenu.cs" Link="SettingsMenu.cs" />
+    <Compile Include="..\Shared\NdiReceivers.cs" Link="NdiReceivers.cs" />
     <Compile Include="..\Shared\FeedMeter.cs" Link="FeedMeter.cs" />
   </ItemGroup>
 

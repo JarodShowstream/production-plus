@@ -47,7 +47,31 @@ public sealed class CompanionLink : IAsyncDisposable
     {
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "companion", "modules");
         if (!Directory.Exists(dir)) return new();
-        return Directory.GetDirectories(dir, ModuleId + "-*").Select(d => Path.GetFileName(d)[(ModuleId.Length + 1)..]).OrderBy(v => v).ToList();
+        return Directory.GetDirectories(dir, ModuleId + "-*").Select(d => Path.GetFileName(d)[(ModuleId.Length + 1)..]).OrderBy(VersionKey).ToList();
+    }
+
+    // "1.10.0" after "1.9.0" (a plain string sort puts it first); unparseable names sort first
+    static Version VersionKey(string v) => Version.TryParse(v.Split('-')[0], out var p) ? p : new Version(0, 0);
+
+    /// <summary>
+    /// Companion pins every connection to one module version (update policy "manual"), so installing a newer module
+    /// leaves the connection on the old one and the versions pile up. Move every Production+ connection to the newest
+    /// installed version, then remove the versions no connection uses. Returns how many connections were moved.
+    /// </summary>
+    public async Task<int> UseNewestModule()
+    {
+        var versions = InstalledModuleVersions();
+        if (versions.Count == 0) return 0;
+        string newest = versions[^1];
+        int moved = 0;
+        foreach (var (id, c) in await Connections())
+            if (c.type == ModuleId && c.version != newest)
+                try { await Mutation("connections.setModuleAndVersion", new { connectionId = id, moduleId = ModuleId, versionId = newest }); moved++; }
+                catch (Exception ex) when (IsMissingRoute(ex)) { return moved; }   // older Companion: leave its versions alone
+        foreach (var old in versions.Take(versions.Count - 1))
+            try { await Mutation("connections.modulesManager.uninstallModule", new { moduleId = ModuleId, versionId = old }); }
+            catch { }   // still in use somewhere, or this Companion can't: harmless to keep
+        return moved;
     }
 
     public static async Task<CompanionLink> ConnectAsync(int port, CancellationToken ct = default)
@@ -190,9 +214,14 @@ public sealed class CompanionLink : IAsyncDisposable
         Exception? last = null;
         foreach (var route in ModuleUploadRoutes)
         {
-            try { await Upload(route, "showstream-productionplus.tgz", tgz); return true; }
-            catch (Exception ex) when (IsMissingRoute(ex)) { last = ex; }
+            JsonNode? said;
+            try { said = await Upload(route, "showstream-productionplus.tgz", tgz); }
+            catch (Exception ex) when (IsMissingRoute(ex)) { last = ex; continue; }
             catch (Exception) { break; }   // the route exists but this Companion won't take the upload: use the folder instead
+            // Companion answers null when it took the package, or a message: "already exists" means that version is loaded (fine), anything else is a refusal
+            if (said is JsonValue v && v.TryGetValue<string>(out var msg) && !string.IsNullOrEmpty(msg) && !msg.Contains("already exists", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Companion refused the module: " + msg);
+            return true;
         }
         InstallModuleToFolder(tgz);
         return false;
@@ -230,8 +259,8 @@ public sealed class CompanionLink : IAsyncDisposable
         foreach (var d in Directory.GetDirectories(from)) CopyDir(d, Path.Combine(to, Path.GetFileName(d)));
     }
 
-    /// <summary>Existing connections: id → (module type, label).</summary>
-    public async Task<Dictionary<string, (string type, string label)>> Connections()
+    /// <summary>Existing connections: id → (module type, label, module version).</summary>
+    public async Task<Dictionary<string, (string type, string label, string version)>> Connections()
     {
         // "connections" in Companion 4.1; other versions call them "instances". If neither answers, return none:
         // the page import then creates the Production+ connection itself.
@@ -241,13 +270,13 @@ public sealed class CompanionLink : IAsyncDisposable
             try { list = await First(route); break; }
             catch (Exception ex) when (IsMissingRoute(ex)) { }
         }
-        if (list == null) return new Dictionary<string, (string type, string label)>();
-        var map = new Dictionary<string, (string, string)>();
+        if (list == null) return new Dictionary<string, (string type, string label, string version)>();
+        var map = new Dictionary<string, (string, string, string)>();
         // first value is [{ type: "init", info: { id: { instance_type, label, … } } }]
         var info = list?.AsArray().FirstOrDefault(x => x?["type"]?.GetValue<string>() == "init")?["info"]?.AsObject();
         if (info != null)
             foreach (var (id, c) in info)
-                if (c != null) map[id] = (c["instance_type"]?.GetValue<string>() ?? "", c["label"]?.GetValue<string>() ?? "");
+                if (c != null) map[id] = (c["instance_type"]?.GetValue<string>() ?? "", c["label"]?.GetValue<string>() ?? "", c["moduleVersionId"]?.ToString() ?? "");
         return map;
     }
 

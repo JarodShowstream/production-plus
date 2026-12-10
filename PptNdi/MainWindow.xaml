@@ -57,7 +57,7 @@
                 <TextBlock Text="Slide, next slide, notes and teleprompter over NDI" Foreground="{StaticResource Dim}" FontSize="12"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-            <StackPanel Orientation="Horizontal" Margin="0,0,16,0" VerticalAlignment="Center"><th:SettingsMenu App="PPT+" Folder="PptNdi"/><th:ThemeToggle/></StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,16,0" VerticalAlignment="Center"><th:ModeToggle Folder="PptNdi"/><th:SettingsMenu App="PPT+" Folder="PptNdi"/><th:ThemeToggle/></StackPanel>
             <Rectangle Width="59.7" Height="22" Opacity="0.55" Fill="{StaticResource Text}" Margin="0,0,18,0" VerticalAlignment="Center"><Rectangle.OpacityMask><ImageBrush ImageSource="Assets/showstream-white.png" Stretch="Uniform"/></Rectangle.OpacityMask></Rectangle>
             <Border x:Name="PptPill" VerticalAlignment="Center" Padding="14,7"
                     Background="{StaticResource Chip}" BorderBrush="{StaticResource Line}" BorderThickness="1">
@@ -226,7 +226,7 @@
                             </Grid>
                             </StackPanel>
                         </Border>
-                        <Border Style="{StaticResource CardStyle}">
+                        <Border th:Mode.Advanced="True" Style="{StaticResource CardStyle}">
                             <StackPanel>
                             <TextBlock Text="Colours and extras" Style="{StaticResource Section}" Margin="0,0,0,10"/>
                             <Grid>
@@ -280,7 +280,7 @@
                             </StackPanel>
                         </Border>
 
-                        <Border Style="{StaticResource CardStyle}">
+                        <Border th:Mode.Advanced="True" Style="{StaticResource CardStyle}">
                             <Grid>
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                 <Grid.RowDefinitions>
@@ -308,7 +308,11 @@
                 </ScrollViewer>
             </TabItem>
 
-            <TabItem Header="Voice follow">
+            <TabItem Header="Presenter view">
+                <ScrollViewer VerticalScrollBarVisibility="Auto"><ContentControl x:Name="PresenterHost"/></ScrollViewer>
+            </TabItem>
+
+            <TabItem th:Mode.Advanced="True" Header="Voice follow">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel>
                         <Border Style="{StaticResource CardStyle}">
@@ -398,17 +402,17 @@
                                 <TextBlock Text="Clicker keys" Style="{StaticResource Section}" Margin="0,0,0,10"/>
                                 <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Text="Keep the PerfectCue on its normal keys (Right and Left arrow), so it still works on any computer. While a slide show runs on this PC, PPT+ makes sure a click reaches PowerPoint even when another window is in front. With PowerPoint in front, or with no slide show, PPT+ leaves the keys alone. If PPT+ is closed the clicker works as normal. To use other keys, click a box below and press the button on the clicker."/>
                                 <CheckBox x:Name="ClickerEnabled" Content="Use clicker keys" Margin="0,12,0,10" Checked="Clicker_Changed" Unchecked="Clicker_Changed"/>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <StackPanel th:Mode.Advanced="True" Orientation="Horizontal" Margin="0,0,0,8">
                                     <TextBlock Text="Next slide" Style="{StaticResource Label}" Width="120"/>
                                     <TextBox x:Name="ClickerNext" Width="180" IsReadOnly="True" PreviewKeyDown="ClickerKey_KeyDown" GotKeyboardFocus="ClickerKey_Focus" LostKeyboardFocus="ClickerKey_Blur"/>
                                 </StackPanel>
-                                <StackPanel Orientation="Horizontal">
+                                <StackPanel th:Mode.Advanced="True" Orientation="Horizontal">
                                     <TextBlock Text="Previous slide" Style="{StaticResource Label}" Width="120"/>
                                     <TextBox x:Name="ClickerBack" Width="180" IsReadOnly="True" PreviewKeyDown="ClickerKey_KeyDown" GotKeyboardFocus="ClickerKey_Focus" LostKeyboardFocus="ClickerKey_Blur"/>
                                 </StackPanel>
                             </StackPanel>
                         </Border>
-                        <Border Style="{StaticResource CardStyle}">
+                        <Border th:Mode.Advanced="True" Style="{StaticResource CardStyle}">
                             <StackPanel>
                                 <TextBlock Text="Only when on air in vMix" Style="{StaticResource Section}" Margin="0,0,0,10"/>
                                 <TextBlock Style="{StaticResource Hint}" TextWrapping="Wrap" Text="Two laptops on one PerfectCue (USB A to one, B to the other): turn this on in PPT+ on both. While its vMix input is off air, a laptop blocks the clicker's keys during its slide show, so you can preload the next deck. The keyboard's arrow keys are blocked there too then: use Home, the mouse, or the buttons in PPT+. If vMix can't be reached, both laptops respond, as they do without PPT+."/>
@@ -433,20 +437,22 @@
                                 <TextBlock Text="NDI sources" Style="{StaticResource Section}"/>
                                 <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="230"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions><RowDefinition Height="44"/><RowDefinition Height="44"/><RowDefinition Height="44"/><RowDefinition Height="44"/></Grid.RowDefinitions>
+                                    <Grid.RowDefinitions><RowDefinition Height="44"/><RowDefinition Height="44"/><RowDefinition Height="44"/><RowDefinition Height="44"/><RowDefinition Height="44"/></Grid.RowDefinitions>
                                     <CheckBox x:Name="SlideEnabled" Content="Current slide (video + audio)"/>
-                                    <TextBox x:Name="SlideName" Grid.Column="1" VerticalAlignment="Center"/>
+                                    <TextBox th:Mode.Advanced="True" x:Name="SlideName" Grid.Column="1" VerticalAlignment="Center"/>
                                     <CheckBox x:Name="NextEnabled" Grid.Row="1" Content="Next slide"/>
-                                    <TextBox x:Name="NextName" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center"/>
+                                    <TextBox th:Mode.Advanced="True" x:Name="NextName" Grid.Row="1" Grid.Column="1" VerticalAlignment="Center"/>
                                     <CheckBox x:Name="NotesEnabled" Grid.Row="2" Content="Notes"/>
-                                    <TextBox x:Name="NotesName" Grid.Row="2" Grid.Column="1" VerticalAlignment="Center"/>
+                                    <TextBox th:Mode.Advanced="True" x:Name="NotesName" Grid.Row="2" Grid.Column="1" VerticalAlignment="Center"/>
                                     <CheckBox x:Name="PrompterEnabled" Grid.Row="3" Content="Teleprompter"/>
-                                    <TextBox x:Name="PrompterName" Grid.Row="3" Grid.Column="1" VerticalAlignment="Center"/>
+                                    <TextBox th:Mode.Advanced="True" x:Name="PrompterName" Grid.Row="3" Grid.Column="1" VerticalAlignment="Center"/>
+                                    <CheckBox x:Name="PresenterEnabled" Grid.Row="4" Content="Presenter view"/>
+                                    <TextBox th:Mode.Advanced="True" x:Name="PresenterName" Grid.Row="4" Grid.Column="1" VerticalAlignment="Center"/>
                                 </Grid>
                             </StackPanel>
                         </Border>
 
-                        <Border Style="{StaticResource CardStyle}">
+                        <Border th:Mode.Advanced="True" Style="{StaticResource CardStyle}">
                             <StackPanel>
                                 <TextBlock Text="Video" Style="{StaticResource Section}"/>
                                 <Grid>
@@ -462,7 +468,7 @@
                             </StackPanel>
                         </Border>
 
-                        <Border Style="{StaticResource CardStyle}">
+                        <Border th:Mode.Advanced="True" Style="{StaticResource CardStyle}">
                             <StackPanel>
                                 <TextBlock Text="Audio" Style="{StaticResource Section}"/>
                                 <Grid>
@@ -475,7 +481,7 @@
                             </StackPanel>
                         </Border>
 
-                        <Border Style="{StaticResource CardStyle}">
+                        <Border th:Mode.Advanced="True" Style="{StaticResource CardStyle}">
                             <StackPanel>
                                 <TextBlock Text="Web remote" Style="{StaticResource Section}"/>
                                 <StackPanel Orientation="Horizontal">

@@ -295,6 +295,8 @@ public partial class MainWindow : Window     // tabs: MainWindow.Tabs.cs
         finally { _updating = false; }
     }
 
+    private void ShowReady_Click(object sender, RoutedEventArgs e) => new ShowReadyWindow(this).Show();
+
     // ------------------------------------------------------------ Companion module (same as Timer+)
     private async void Companion_Click(object sender, RoutedEventArgs e)
     {
@@ -305,9 +307,11 @@ public partial class MainWindow : Window     // tabs: MainWindow.Tabs.cs
         try
         {
             await using var link = await CompanionLink.ConnectAsync(CompanionLink.FindPort());
-            bool live = await link.InstallModule(await System.IO.File.ReadAllBytesAsync(tgz));
+            bool live = await link.InstallModule(await System.IO.File.ReadAllBytesAsync(tgz));   // a version Companion already has is answered "already exists": fine
+            int moved = live ? await link.UseNewestModule() : 0;
             MessageBox.Show(this, live
                 ? "The Production+ module is installed. In Companion add the connection Showstream: Production+ (or use Timer+ to add the Timer+ page)."
+                  + (moved > 0 ? $"\n\n{moved} existing Production+ connection(s) moved to the newest module version, and older versions removed." : "")
                 : "The module is installed in Companion's modules folder.\n\nRestart Companion (quit it from the tray icon and open it again) so it loads Showstream: Production+.",
                 "Production+", MessageBoxButton.OK, MessageBoxImage.Information);
         }

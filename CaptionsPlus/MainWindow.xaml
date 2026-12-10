@@ -32,7 +32,7 @@
                 <TextBlock Text="Live automatic captions over NDI" Foreground="{StaticResource Dim}" FontSize="12"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal" Margin="0,0,16,0" VerticalAlignment="Center"><th:SettingsMenu App="Captions+" Folder="CaptionsPlus"/><th:ThemeToggle/></StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,16,0" VerticalAlignment="Center"><th:ModeToggle Folder="CaptionsPlus"/><th:SettingsMenu App="Captions+" Folder="CaptionsPlus"/><th:ThemeToggle/></StackPanel>
                 <Rectangle Width="59.7" Height="22" Opacity="0.55" Fill="{StaticResource Text}" Margin="0,0,18,0" VerticalAlignment="Center"><Rectangle.OpacityMask><ImageBrush ImageSource="Assets/showstream-white.png" Stretch="Uniform"/></Rectangle.OpacityMask></Rectangle>
                 <Border Padding="14,7" Background="{StaticResource Chip}" BorderBrush="{StaticResource Line}" BorderThickness="1">
                     <StackPanel Orientation="Horizontal"><Ellipse x:Name="StateLight" Width="12" Height="12" Margin="0,0,8,0" Fill="{StaticResource Idle}"/><TextBlock x:Name="StateText" Text="Stopped" FontWeight="SemiBold"/></StackPanel>
@@ -52,7 +52,7 @@
                         <TextBlock x:Name="DeviceInfo" Style="{StaticResource Hint}" Margin="0,6,0,10"/>
                         <CheckBox x:Name="AdvBox" Content="Multiple speakers (mixer channels with names)" Click="Any_Changed"/>
                         <StackPanel x:Name="SimplePanel" Margin="0,10,0,0">
-                            <Grid Style="{StaticResource Row}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                            <Grid th:Mode.Advanced="True" Style="{StaticResource Row}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
                                 <TextBlock Text="Listen to" Style="{StaticResource Lbl}"/>
                                 <ComboBox x:Name="ChanBox" Grid.Column="1" SelectionChanged="Any_Changed"/>
                             </Grid>
@@ -133,7 +133,7 @@
                             <c:ColorPicker x:Name="OutlineColorBox" Grid.Column="3" Margin="12,0,0,0" ColorChanged="Style_Changed"/></Grid>
                     </StackPanel></Border></ScrollViewer>
                 </TabItem>
-                <TabItem Header="Shadow">
+                <TabItem th:Mode.Advanced="True" Header="Shadow">
                     <ScrollViewer VerticalScrollBarVisibility="Auto"><Border Style="{StaticResource CardStyle}"><StackPanel>
                         <Grid Style="{StaticResource Row}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                             <CheckBox x:Name="ShadowBox" Content="Drop shadow" Click="Style_Changed"/>
@@ -146,7 +146,7 @@
                             <TextBlock Text="Strength" Style="{StaticResource Lbl}"/><Slider x:Name="ShadowOpSlider" Grid.Column="1" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="Style_Changed"/><TextBlock x:Name="ShadowOpVal" Grid.Column="2" Style="{StaticResource Val}"/></Grid>
                     </StackPanel></Border></ScrollViewer>
                 </TabItem>
-                <TabItem Header="Caption box">
+                <TabItem th:Mode.Advanced="True" Header="Caption box">
                     <ScrollViewer VerticalScrollBarVisibility="Auto"><Border Style="{StaticResource CardStyle}"><StackPanel>
                         <Grid Style="{StaticResource Row}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                             <TextBlock Text="Box" Style="{StaticResource Lbl}"/>
@@ -165,7 +165,7 @@
                         <CheckBox x:Name="FullWidthBox" Content="Full width (inside the safe margin)" Click="Style_Changed"/>
                     </StackPanel></Border></ScrollViewer>
                 </TabItem>
-                <TabItem Header="Accuracy">
+                <TabItem th:Mode.Advanced="True" Header="Accuracy">
                     <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
                             <Border Style="{StaticResource CardStyle}"><StackPanel>
                                 <TextBlock Text="Getting the words right" Style="{StaticResource Section}" Margin="0,0,0,10"/>
@@ -192,7 +192,7 @@
                             </StackPanel></Border>
                     </StackPanel></ScrollViewer>
                 </TabItem>
-                <TabItem Header="Words">
+                <TabItem th:Mode.Advanced="True" Header="Words">
                     <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
                             <Border Style="{StaticResource CardStyle}"><StackPanel>
                                 <TextBlock Text="Tags and swearing" Style="{StaticResource Section}" Margin="0,0,0,10"/>
@@ -210,7 +210,7 @@
                             </StackPanel></Border>
                     </StackPanel></ScrollViewer>
                 </TabItem>
-                <TabItem Header="Output">
+                <TabItem th:Mode.Advanced="True" Header="Output">
                     <ScrollViewer VerticalScrollBarVisibility="Auto"><Border Style="{StaticResource CardStyle}"><StackPanel>
                         <Grid Style="{StaticResource Row}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
                             <TextBlock Text="NDI name" Style="{StaticResource Lbl}"/><TextBox x:Name="NdiNameBox" Grid.Column="1" LostFocus="Style_Changed"/></Grid>

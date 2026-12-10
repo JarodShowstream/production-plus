@@ -25,7 +25,7 @@ public static class SettingsFile
 
     // sound devices and files exist on one PC only: never exported, and an import or a whole-machine import never changes them
     static readonly HashSet<string> Local = new() { "AudioDeviceId", "VoiceSource", "Device", "InputDevice", "OutEn", "OutFr", "OutSolo", "InputFile", "PackDir", "LastScriptPath", "RecentMeetings" };
-    static readonly HashSet<string> Names = new() { "SlideName", "NextName", "NotesName", "PrompterName", "DsmName", "TestName", "NdiName" };
+    static readonly HashSet<string> Names = new() { "SlideName", "NextName", "NotesName", "PrompterName", "PresenterName", "DsmName", "TestName", "NdiName" };
 
     public static JsonObject Read(string file)
     {
@@ -110,6 +110,84 @@ public static class SettingsFile
         t.Tick += (_, _) => { t.Stop(); go = false; };
         t.Start();
     }
+}
+
+/// <summary>
+/// Simple / Advanced: elements tagged th:Mode.Advanced="True" (or Mode.SetAdvanced in code) are hidden in Simple mode.
+/// Saved per app in mode.txt beside its settings.json. A PC that already has settings starts in Advanced, a new one in Simple.
+/// </summary>
+public static class Mode
+{
+    public static readonly DependencyProperty AdvancedProperty = DependencyProperty.RegisterAttached("Advanced", typeof(bool), typeof(Mode),
+        new PropertyMetadata(false, (d, e) => { if ((bool)e.NewValue && d is UIElement u) { if (Tagged.Count > 400) Tagged.RemoveAll(w => !w.TryGetTarget(out _)); Tagged.Add(new WeakReference<UIElement>(u)); Show(u); } }));
+    public static void SetAdvanced(UIElement e, bool v) => e.SetValue(AdvancedProperty, v);
+    public static bool GetAdvanced(UIElement e) => (bool)e.GetValue(AdvancedProperty);
+
+    static readonly List<WeakReference<UIElement>> Tagged = new();
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UIElement, object> Was = new();   // visibility before Simple hid it
+    static string? _file;
+    public static bool Simple { get; private set; }
+    public static event Action? Changed;
+
+    /// <summary>Reads this app's mode once; later calls do nothing.</summary>
+    public static void Load(string folder)
+    {
+        if (_file != null) return;
+        var settings = SettingsFile.PathFor(folder);
+        _file = Path.Combine(Path.GetDirectoryName(settings)!, "mode.txt");
+        string? t = null; try { if (File.Exists(_file)) t = File.ReadAllText(_file).Trim(); } catch { }
+        // no choice saved yet: a PC that already has this app's files is an existing install, and stays on Advanced
+        Simple = t == null ? !(Directory.Exists(Path.GetDirectoryName(settings)) && Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(settings)!).Any()) : t == "simple";
+        ApplyAll(); Changed?.Invoke();
+        // again once the window has finished loading, in case a tab control picks its open tab after this
+        Application.Current?.Dispatcher.BeginInvoke(ApplyAll, DispatcherPriority.Loaded);
+    }
+
+    public static void Set(bool simple)
+    {
+        if (simple == Simple) return;
+        Simple = simple;
+        try { if (_file != null) { Directory.CreateDirectory(Path.GetDirectoryName(_file)!); File.WriteAllText(_file, simple ? "simple" : "advanced"); } } catch { }
+        ApplyAll(); Changed?.Invoke();
+    }
+
+    static void ApplyAll()
+    {
+        Tagged.RemoveAll(w => !w.TryGetTarget(out _));
+        foreach (var w in Tagged.ToList()) if (w.TryGetTarget(out var u)) Show(u);
+    }
+
+    static void Show(UIElement u)
+    {
+        if (Simple)
+        {
+            if (!(u.Visibility == Visibility.Collapsed && Was.TryGetValue(u, out _))) { Was.AddOrUpdate(u, u.Visibility); u.Visibility = Visibility.Collapsed; }
+            // a hidden tab that was open: open the first one still shown
+            if (u is TabItem { IsSelected: true } ti && ItemsControl.ItemsControlFromItemContainer(ti) is TabControl tc)
+                tc.SelectedItem = tc.Items.OfType<TabItem>().FirstOrDefault(i => i.Visibility == Visibility.Visible);
+        }
+        else if (Was.TryGetValue(u, out var v)) { u.Visibility = (Visibility)v; Was.Remove(u); }
+    }
+}
+
+/// <summary>Header button that switches between Simple and Advanced.</summary>
+public sealed class ModeToggle : Button
+{
+    public string Folder { get; set; } = "";
+    readonly TextBlock _text = new() { FontSize = 12.5 };
+
+    public ModeToggle()
+    {
+        SetResourceReference(StyleProperty, typeof(Button));
+        Padding = new Thickness(11, 6, 11, 6); Margin = new Thickness(0, 0, 8, 0); Focusable = false;
+        ToolTip = "Simple shows only what you need during a show. Advanced shows every setting.";
+        Content = _text;
+        Loaded += (_, _) => { Mode.Load(Folder); Update(); Mode.Changed += Update; };
+        Unloaded += (_, _) => Mode.Changed -= Update;
+        Click += (_, _) => Mode.Set(!Mode.Simple);
+    }
+
+    void Update() => _text.Text = Mode.Simple ? "Simple" : "Advanced";
 }
 
 /// <summary>Small header button with Export settings…, Import settings… and Reset to defaults….</summary>

@@ -20,6 +20,8 @@ public sealed class SlideOutput : IDisposable
     public string AudioInfo => _audio?.Status ?? "Off";
     public float AudioPeak => _audio?.PeakLevel ?? 0;
     public int Connections => _pump.Sender.Connections;
+    /// <summary>The slide feed's pump: the presenter view reads its newest frame from here.</summary>
+    public NdiVideoPump Pump => _pump;
     public string? LastError { get; private set; }
 
     public SlideOutput(Settings s)

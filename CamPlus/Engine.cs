@@ -15,6 +15,8 @@ public sealed class LiveSource : IDisposable
     public Action? OnDispose;
     public LiveSource(string key, string name, IFrameSink sink, IDisposable owner) { Key = key; Name = name; Sink = sink; _owner = owner; }
     public int Connections { get { try { return Sink.Sender.Connections; } catch { return 0; } } }
+    /// <summary>NDI's cheap raw count: for per-frame "anyone watching?" checks.</summary>
+    public int RawConnections { get { try { return Sink.Sender.RawConnections; } catch { return 0; } } }
     public void Dispose() { OnDispose?.Invoke(); _owner.Dispose(); }
 }
 
@@ -134,7 +136,7 @@ public sealed class Engine : IDisposable
             void Frame()
             {
                 // Nobody watching: don't spend CPU drawing frames no one will receive
-                if (!first && src.Connections == 0) return;
+                if (!first && src.RawConnections == 0) return;
                 first = false;
                 var now = DateTime.Now;
                 double t = full ? sw.Elapsed.TotalSeconds : Math.Floor(sw.Elapsed.TotalSeconds);
@@ -208,7 +210,7 @@ public sealed unsafe class ToneSender : IDisposable
         int checkIn = 0, conn = 0;
         while (_run)
         {
-            if (--checkIn <= 0) { conn = _sender.Connections; checkIn = 10; }   // every ~200 ms
+            if (--checkIn <= 0) { conn = _sender.RawConnections; checkIn = 10; }   // every ~200 ms
             var s = _settings();
             bool send = conn > 0 && s.ToneEnabled;
             if (send)

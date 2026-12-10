@@ -143,7 +143,7 @@ public sealed class Agent : IAsyncDisposable
     {
         while (!_cts.IsCancellationRequested)
         {
-            try { CheckExits(); _state = Read(); } catch (Exception ex) { Debug.WriteLine(ex); }
+            try { CheckExits(); CheckLauncher(); _state = Read(); } catch (Exception ex) { Debug.WriteLine(ex); }
             try { await Task.Delay(1500, _cts.Token); } catch { return; }
         }
     }
@@ -177,6 +177,32 @@ public sealed class Agent : IAsyncDisposable
             try { Start(a); Event(a, "restarted", a.Name + " was restarted"); }
             catch (Exception ex) { Event(a, "gaveup", $"Couldn't restart {a.Name}: {ex.Message}"); }
         }
+    }
+
+    // ------------------------------------------------------------ rescue docked apps
+    // Docked apps hide their own taskbar buttons while Production+ holds them. If Production+ goes away (closed or crashed)
+    // while they keep running, put their buttons back so they can still be found and brought forward.
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern IntPtr FindWindow(string? cls, string title);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+    [System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("56FDF342-FD6D-11d0-958A-006097C9A090"), System.Runtime.InteropServices.InterfaceType(System.Runtime.InteropServices.ComInterfaceType.InterfaceIsIUnknown)]
+    private interface ITaskbarList { void HrInit(); void AddTab(IntPtr h); void DeleteTab(IntPtr h); void ActivateTab(IntPtr h); void SetActiveAlt(IntPtr h); }
+    [System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("56FDF344-FD6D-11d0-958A-006097C9A090")] private class TaskbarListClass { }
+    private IntPtr _launcher;
+
+    private void CheckLauncher()
+    {
+        var h = FindWindow(null, "Production+");
+        if (h != IntPtr.Zero) { _launcher = h; return; }
+        if (_launcher == IntPtr.Zero || IsWindow(_launcher)) return;
+        _launcher = IntPtr.Zero;
+        var wins = new List<IntPtr>();
+        foreach (var a in Suite.Apps) { using var p = a.Running(); if (p != null && p.MainWindowHandle != IntPtr.Zero) wins.Add(p.MainWindowHandle); }
+        if (wins.Count == 0) return;
+        Application.Current?.Dispatcher.Invoke(() =>   // the taskbar object wants the UI (STA) thread
+        {
+            try { var tb = (ITaskbarList)new TaskbarListClass(); tb.HrInit(); foreach (var w in wins) tb.AddTab(w); } catch { }
+        });
+        Event("launcher", "info", "Production+ closed: the apps it held are on the taskbar again");
     }
 
     private AgentState Read()

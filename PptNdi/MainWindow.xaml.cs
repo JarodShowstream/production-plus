@@ -45,7 +45,7 @@ public partial class MainWindow : Window, IAppHost
 
     private static readonly HashSet<string> RestartKeys = new(StringComparer.OrdinalIgnoreCase)
     {
-        "SlideEnabled", "NextEnabled", "NotesEnabled", "PrompterEnabled", "SlideName", "NextName", "NotesName", "PrompterName",
+        "SlideEnabled", "NextEnabled", "NotesEnabled", "PrompterEnabled", "PresenterEnabled", "SlideName", "NextName", "NotesName", "PrompterName", "PresenterName",
         "SlideFps", "StaticFps", "OutputWidth", "OutputHeight", "AudioEnabled", "AudioDeviceId", "RemotePort",
     };
 
@@ -88,6 +88,7 @@ public partial class MainWindow : Window, IAppHost
 
     private Settings _s = Settings.Load();
     private Engine? _engine;
+    private PresenterEditor? _presenter;
     private Clicker? _clicker;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     private readonly DispatcherTimer _applyTimer = new() { Interval = TimeSpan.FromMilliseconds(120) };
@@ -112,6 +113,9 @@ public partial class MainWindow : Window, IAppHost
         try { devs.AddRange(AudioSource.ListOutputDevices().Select(d => new Dev(d.id, d.name))); } catch { }
         AudioDevice.ItemsSource = devs;
 
+        _presenter = new PresenterEditor(_s);
+        _presenter.Changed += () => { _s.Save(); _engine?.Presenter?.SetLayout(_s.Clone()); };
+        PresenterHost.Content = _presenter;
         RefreshVoiceSources();
         LoadUi();
         ShowDeckConfig();
@@ -175,6 +179,8 @@ public partial class MainWindow : Window, IAppHost
         _loading = true;
         SlideEnabled.IsChecked = _s.SlideEnabled; NextEnabled.IsChecked = _s.NextEnabled;
         NotesEnabled.IsChecked = _s.NotesEnabled; PrompterEnabled.IsChecked = _s.PrompterEnabled;
+        PresenterEnabled.IsChecked = _s.PresenterEnabled; PresenterName.Text = _s.PresenterName;
+        _presenter?.Load(_s);
         SlideName.Text = _s.SlideName; NextName.Text = _s.NextName; NotesName.Text = _s.NotesName; PrompterName.Text = _s.PrompterName;
         SlideFps.SelectedItem = _s.SlideFps; StaticFps.SelectedItem = _s.StaticFps;
         OutputRes.SelectedItem = $"{_s.OutputWidth}x{_s.OutputHeight}";
@@ -229,6 +235,7 @@ public partial class MainWindow : Window, IAppHost
         _s.NotesEnabled = NotesEnabled.IsChecked == true; _s.PrompterEnabled = PrompterEnabled.IsChecked == true;
         _s.SlideName = Clean(SlideName.Text, "PPT Slide"); _s.NextName = Clean(NextName.Text, "PPT Next");
         _s.NotesName = Clean(NotesName.Text, "PPT Notes"); _s.PrompterName = Clean(PrompterName.Text, "PPT Teleprompter");
+        _s.PresenterEnabled = PresenterEnabled.IsChecked == true; _s.PresenterName = Clean(PresenterName.Text, "PPT Presenter");
         _s.SlideFps = SlideFps.SelectedItem as string ?? "30"; _s.StaticFps = StaticFps.SelectedItem as string ?? "30";
         var res = (OutputRes.SelectedItem as string ?? "1920x1080").Split('x');
         _s.OutputWidth = int.Parse(res[0]); _s.OutputHeight = int.Parse(res[1]);

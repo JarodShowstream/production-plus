@@ -29,6 +29,7 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\SettingsMenu.cs" Link="SettingsMenu.cs" />
+    <Compile Include="..\Shared\NdiReceivers.cs" Link="NdiReceivers.cs" />
   </ItemGroup>
 
 </Project>

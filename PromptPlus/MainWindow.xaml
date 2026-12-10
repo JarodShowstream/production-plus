@@ -64,7 +64,7 @@
                 <TextBlock Text="Script prompter with prompter and DSM feeds over NDI" Foreground="{StaticResource Dim}" FontSize="12"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal" Margin="0,0,16,0" VerticalAlignment="Center"><th:SettingsMenu App="Prompt+" Folder="PromptPlus"/><th:ThemeToggle/></StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,16,0" VerticalAlignment="Center"><th:ModeToggle Folder="PromptPlus"/><th:SettingsMenu App="Prompt+" Folder="PromptPlus"/><th:ThemeToggle/></StackPanel>
                 <Rectangle Width="59.7" Height="22" Opacity="0.55" Fill="{StaticResource Text}" Margin="0,0,18,0"><Rectangle.OpacityMask><ImageBrush ImageSource="Assets/showstream-white.png" Stretch="Uniform"/></Rectangle.OpacityMask></Rectangle>
                 <Border Padding="14,7" Background="{StaticResource Chip}" BorderBrush="{StaticResource Line}" BorderThickness="1">
                     <StackPanel Orientation="Horizontal">
@@ -253,18 +253,18 @@
                                         <CheckBox x:Name="FlipV" Content="Flip vertically ⇵" Checked="Prompter_Changed" Unchecked="Prompter_Changed"/>
                                     </StackPanel>
                                 </Grid>
-                                <Grid Style="{StaticResource Row}"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <Grid th:Mode.Advanced="True" Style="{StaticResource Row}"><Grid.ColumnDefinitions><ColumnDefinition Width="130"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                     <TextBlock Text="Side margins" Style="{StaticResource Label}"/>
                                     <Slider x:Name="MarginSlider" Grid.Column="1" Minimum="0" Maximum="760" SmallChange="5" LargeChange="20" VerticalAlignment="Center" ValueChanged="Prompter_Changed"/>
                                     <TextBlock x:Name="MarginVal" Grid.Column="2" Style="{StaticResource ValueLabel}"/>
                                 </Grid>
-                                <TextBlock Style="{StaticResource Hint}" Text="Side margins keep the text inside the part of the glass the presenter can see. The DSM feed ignores them and scales the same lines up to its full width."/>
+                                <TextBlock th:Mode.Advanced="True" Style="{StaticResource Hint}" Text="Side margins keep the text inside the part of the glass the presenter can see. The DSM feed ignores them and scales the same lines up to its full width."/>
                             </StackPanel>
                         </Border>
                         </StackPanel>
                     </TabItem>
 
-                    <TabItem Header="DSM">
+                    <TabItem th:Mode.Advanced="True" Header="DSM">
                         <StackPanel>
                         <Border Style="{StaticResource CardStyle}">
                             <StackPanel>
@@ -295,7 +295,7 @@
                         </StackPanel>
                     </TabItem>
 
-                    <TabItem Header="Voice">
+                    <TabItem th:Mode.Advanced="True" Header="Voice">
                         <StackPanel>
                         <Border Style="{StaticResource CardStyle}">
                             <StackPanel>
@@ -343,7 +343,7 @@
                         </StackPanel>
                     </TabItem>
 
-                    <TabItem Header="Output">
+                    <TabItem th:Mode.Advanced="True" Header="Output">
                         <StackPanel>
                         <Border Style="{StaticResource CardStyle}">
                             <StackPanel>

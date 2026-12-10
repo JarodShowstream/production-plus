@@ -135,6 +135,25 @@ public static class NdiFinder
             return list;
         }
     }
+
+    /// <summary>The address ("ip:port") NDI advertises for a source on the given machine, or null until discovery sees it.</summary>
+    public static string? UrlOf(string machine, string sourceName)
+    {
+        Sources(); // makes sure discovery is running
+        lock (Gate)
+        {
+            if (_find == IntPtr.Zero) return null;
+            var arr = NdiLib.NDIlib_find_get_current_sources(_find, out uint n);
+            int size = Marshal.SizeOf<NdiSource>();
+            for (int i = 0; i < n; i++)
+            {
+                var src = Marshal.PtrToStructure<NdiSource>(arr + i * size);
+                var name = Marshal.PtrToStringUTF8(src.p_ndi_name) ?? "";
+                if (name.Equals($"{machine} ({sourceName})", StringComparison.OrdinalIgnoreCase)) return Marshal.PtrToStringUTF8(src.p_url_address);
+            }
+            return null;
+        }
+    }
 }
 
 /// <summary>Audio-only NDI receiver. Delivers planar float audio on a background thread.</summary>
@@ -206,7 +225,23 @@ public sealed class NdiSender : IDisposable
         if (_inst == IntPtr.Zero) throw new InvalidOperationException($"Could not create NDI source '{name}' — is another app on this PC already using that name? Rename it in Placeholder+.");
     }
 
-    public int Connections => _inst == IntPtr.Zero ? 0 : NdiLib.NDIlib_send_get_no_connections(_inst, 0);
+    /// <summary>NDI's own count of open connections (cheap; 0 means nobody is receiving).</summary>
+    public int RawConnections => _inst == IntPtr.Zero ? 0 : NdiLib.NDIlib_send_get_no_connections(_inst, 0);
+    private int _port;
+
+    /// <summary>How many PCs receive this feed (NDI's own count is connections, 2 or 3 per receiver).</summary>
+    public int Connections
+    {
+        get
+        {
+            int n = RawConnections;
+            if (n == 0) return 0;
+            if (_port == 0) _port = Showstream.Ndi.NdiReceivers.PortOf(NdiFinder.UrlOf(System.Net.Dns.GetHostName(), Name));
+            int pcs = Showstream.Ndi.NdiReceivers.Pcs(_port);
+            // shortcut: only sees TCP; if NDI carries a feed some other way we see none, so show NDI's raw count rather than 0
+            return pcs > 0 ? pcs : n;
+        }
+    }
 
     public void SendVideo(IntPtr data, int w, int h, int stride, int frN, int frD)
     {

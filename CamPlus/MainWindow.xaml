@@ -40,7 +40,7 @@
                 <TextBlock Text="Low-bandwidth NDI placeholders and test signal" Foreground="{StaticResource Dim}" FontSize="12"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-            <StackPanel Orientation="Horizontal" Margin="0,0,16,0" VerticalAlignment="Center"><th:SettingsMenu App="Placeholder+" Folder="PlaceholderPlus"/><th:ThemeToggle/></StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,16,0" VerticalAlignment="Center"><th:ModeToggle Folder="PlaceholderPlus"/><th:SettingsMenu App="Placeholder+" Folder="PlaceholderPlus"/><th:ThemeToggle/></StackPanel>
             <Rectangle Width="59.7" Height="22" Opacity="0.55" Fill="{StaticResource Text}" Margin="0,0,18,0" VerticalAlignment="Center"><Rectangle.OpacityMask><ImageBrush ImageSource="Assets/showstream-white.png" Stretch="Uniform"/></Rectangle.OpacityMask></Rectangle>
             <Border VerticalAlignment="Center" Padding="14,7"
                     Background="{StaticResource Chip}" BorderBrush="{StaticResource Line}" BorderThickness="1">
@@ -59,8 +59,8 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <TextBlock Text="Count" Style="{StaticResource Label}" Margin="0,0,10,0" VerticalAlignment="Center"/>
                     <ComboBox x:Name="CamCount" Width="70" SelectionChanged="Any_Changed"/>
-                    <TextBlock Text="Look" Style="{StaticResource Label}" Margin="22,0,10,0" VerticalAlignment="Center"/>
-                    <ComboBox x:Name="StyleBox" Width="190" SelectionChanged="Any_Changed">
+                    <TextBlock th:Mode.Advanced="True" Text="Look" Style="{StaticResource Label}" Margin="22,0,10,0" VerticalAlignment="Center"/>
+                    <ComboBox th:Mode.Advanced="True" x:Name="StyleBox" Width="190" SelectionChanged="Any_Changed">
                         <ComboBoxItem Tag="brand" Content="Placeholder+ branded"/>
                         <ComboBoxItem Tag="light" Content="Light (white)"/>
                     </ComboBox>
@@ -123,18 +123,18 @@
                         </Grid>
                         <TextBlock x:Name="TestHint" Style="{StaticResource Hint}" Margin="0,8,0,0" TextWrapping="Wrap"
                                    Text="Low bandwidth updates the clock once a second; switch to full frame rate only when you need to check motion or lip-sync. Tone level uses the NDI reference: −20 dBFS = +4 dBu."/>
-                        <TextBlock Text="Save as a video file" Style="{StaticResource Section}" Margin="0,16,0,8"/>
-                        <UniformGrid Columns="2">
+                        <TextBlock th:Mode.Advanced="True" Text="Save as a video file" Style="{StaticResource Section}" Margin="0,16,0,8"/>
+                        <UniformGrid th:Mode.Advanced="True" Columns="2">
                             <Button x:Name="SavePhilBtn" Content="PHIL loop (.mp4)…" Margin="0,0,4,0" Padding="0,8" Click="SavePhil_Click"/>
                             <Button x:Name="SaveBarsBtn" Content="Bars &amp; tone (.mp4)…" Margin="4,0,0,0" Padding="0,8" Click="SaveBars_Click"/>
                         </UniformGrid>
-                        <TextBlock x:Name="SaveStatus" Style="{StaticResource Hint}" Margin="0,6,0,0" TextWrapping="Wrap"
+                        <TextBlock th:Mode.Advanced="True" x:Name="SaveStatus" Style="{StaticResource Hint}" Margin="0,6,0,0" TextWrapping="Wrap"
                                    Text="For playing without NDI, e.g. as a looping clip in vMix. PHIL is 64 s (8 seamless loops, 1280×720, 30 fps); bars and tone are 60 s at the format below with the tone settings above."/>
                     </StackPanel>
                 </Border>
 
-                <TextBlock Text="Format" Style="{StaticResource Section}" Margin="0,18,0,8"/>
-                <Border Style="{StaticResource CardStyle}" Padding="14">
+                <TextBlock th:Mode.Advanced="True" Text="Format" Style="{StaticResource Section}" Margin="0,18,0,8"/>
+                <Border th:Mode.Advanced="True" Style="{StaticResource CardStyle}" Padding="14">
                     <Grid>
                         <Grid.ColumnDefinitions><ColumnDefinition Width="110"/><ColumnDefinition/></Grid.ColumnDefinitions>
                         <Grid.RowDefinitions><RowDefinition Height="42"/><RowDefinition Height="42"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>

@@ -39,6 +39,14 @@ public sealed class Settings
     public string PrompterTextColor { get; set; } = "#FFFFFF";
     public string PrompterBackColor { get; set; } = "#000000";
 
+    // Presenter view: one 1920x1080 feed with the current slide, the next slide and the notes, boxes placed in the editor
+    public bool PresenterEnabled { get; set; } = true;
+    public string PresenterName { get; set; } = "PPT Presenter";
+    public double[] PresenterCurrent { get; set; } = { 40, 120, 1180, 664 };   // x, y, width, height in 1920x1080 pixels
+    public double[] PresenterNext { get; set; } = { 1260, 120, 620, 349 };
+    public double[] PresenterNotes { get; set; } = { 1260, 540, 620, 500 };
+    public double PresenterNotesSize { get; set; } = 34;
+
     public int RemotePort { get; set; } = 9090;
 
     // Voice follow: scroll notes/prompter at the speaker's pace

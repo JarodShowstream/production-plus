@@ -19,6 +19,9 @@ public partial class App : Application
     {
         Showstream.Theming.ThemeManager.Init(this);
         base.OnStartup(e);
+        // Show ready's admin half (started elevated by ShowReady), and a read-only report for tests
+        if (e.Args.Length >= 2 && e.Args[0] == "--showready-admin") { int rc = 1; try { rc = ShowReady.AdminMain(e.Args[1], e.Args.Length > 2 ? e.Args[2] : ""); } catch { } Shutdown(rc); return; }
+        if (e.Args.Length >= 2 && e.Args[0] == "--showready-dryrun") { System.IO.File.WriteAllText(e.Args[1], ShowReady.DryRun()); Shutdown(0); return; }
         bool agent = e.Args.Contains("--agent"), sentry = e.Args.Contains("--sentry"), local = e.Args.Contains("--local");
         string role = agent ? "Agent" : sentry ? "Sentry" : "Launcher";
         _mutex = new Mutex(true, @"Local\ProductionPlus." + role, out bool first);
@@ -85,6 +88,12 @@ public partial class App : Application
         var menu = new System.Windows.Forms.ContextMenuStrip();
         menu.Items.Add("Open Sentry+", null, (_, _) => Open("--sentry"));
         menu.Items.Add("Open Production+", null, (_, _) => Open(""));
+        // a way back in after a crash, even with Production+ and Sentry+ closed
+        var start = new System.Windows.Forms.ToolStripMenuItem("Start an app");
+        foreach (var a in Suite.Apps.Where(a => System.IO.File.Exists(a.Path)))
+            start.DropDownItems.Add(a.Name, null, (_, _) => { using var p = a.Running(); if (p == null) Process.Start(new ProcessStartInfo(a.Path) { WorkingDirectory = AppContext.BaseDirectory, UseShellExecute = true })?.Dispose(); });
+        start.DropDownOpening += (_, _) => { int i = 0; foreach (var a in Suite.Apps.Where(a => System.IO.File.Exists(a.Path))) { using var p = a.Running(); start.DropDownItems[i++].Enabled = p == null; } };
+        if (start.DropDownItems.Count > 0) menu.Items.Add(start);
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
         menu.Items.Add("Exit agent (Sentry+ can't see this PC)", null, (_, _) => Shutdown());
         tray.ContextMenuStrip = menu;

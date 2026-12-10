@@ -48,10 +48,16 @@ public sealed class OffscreenSurface
 
     public unsafe void Render(Visual v, Ndi.NdiVideoPump pump)
     {
+        Draw(v);
+        fixed (byte* p = Buffer) pump.Publish((IntPtr)p, Width, Height, Width * 4);
+    }
+
+    /// <summary>Render into Buffer without sending it anywhere.</summary>
+    public void Draw(Visual v)
+    {
         Bitmap.Clear();
         Bitmap.Render(v);
         Bitmap.CopyPixels(Buffer, Width * 4, 0);
-        fixed (byte* p = Buffer) pump.Publish((IntPtr)p, Width, Height, Width * 4);
     }
 
     public static FormattedText Text(string s, double size, Brush brush, string font = "Segoe UI", FontWeight? weight = null) =>

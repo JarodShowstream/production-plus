@@ -324,8 +324,24 @@ public sealed unsafe class NdiVideoPump : IDisposable
                     Buffer.MemoryCopy((byte*)src + (long)y * srcStride, dst + (long)y * row, row, row);
             }
             _pw = w; _ph = h; _hasPending = true;
+            _version++;
         }
         _wake.Set();
+    }
+
+    private long _version;
+    /// <summary>Goes up with every published frame.</summary>
+    public long Version { get { lock (_gate) return _version; } }
+
+    /// <summary>Look at the newest frame (BGRA, stride = w*4) without copying it. Publish waits while this runs: keep it short.</summary>
+    public void Peek(Action<IntPtr, int, int> use)
+    {
+        lock (_gate)
+        {
+            var buf = _hasPending ? _pending : _send;
+            int w = _hasPending ? _pw : _sw, h = _hasPending ? _ph : _sh;
+            fixed (byte* p = buf) use((IntPtr)p, w, h);
+        }
     }
 
     public void PublishBlack(int w, int h)

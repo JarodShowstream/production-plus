@@ -46,6 +46,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         _engine = new ClockEngine(_s);
+        ResumeAfterCrash();
         _out = new OutputManager(_engine, _s);
         _out.FrameRendered += (kind, bmp) => { if (kind == ClockKind.Timer) Dispatcher.BeginInvoke(() => MainPreview.Source = bmp); };
         _out.Ticked += () => _remote?.Refresh();
@@ -69,7 +70,29 @@ public partial class MainWindow : Window
         PreviewKeyDown += Window_PreviewKeyDown;
         Loaded += async (_, _) => { try { await CompRefresh(); } catch { } };
         SourceInitialized += (_, _) => DarkTitleBar();
-        Closing += (_, _) => { Keyboard.ClearFocus(); if (_apply.IsEnabled) { _apply.Stop(); ApplyNow(); } _s.Save(); _out.Dispose(); _ = _remote?.DisposeAsync(); };
+        Closing += (_, _) => { Keyboard.ClearFocus(); if (_apply.IsEnabled) { _apply.Stop(); ApplyNow(); } _s.Save(); _out.Dispose(); _ = _remote?.DisposeAsync(); try { File.Delete(LivePath); } catch { } };
+    }
+
+    // ------------------------------------------------------------ crash resume
+    // the timers are saved on every change; a normal close deletes the file, so it is only there after a crash
+    // (or the agent restarting Timer+), and then the timers carry on as if Timer+ had never stopped.
+    private static string LivePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TimerPlus", "live.json");
+
+    private void ResumeAfterCrash()
+    {
+        try
+        {
+            if (File.Exists(LivePath) && DateTime.Now - File.GetLastWriteTime(LivePath) < TimeSpan.FromHours(12))
+                _engine.Resume(System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, ClockEngine.LiveRun>>(File.ReadAllText(LivePath)) ?? new());
+        }
+        catch { }
+        _engine.Changed += SaveLive;
+        SaveLive();
+    }
+
+    private void SaveLive()
+    {
+        try { Directory.CreateDirectory(Path.GetDirectoryName(LivePath)!); File.WriteAllText(LivePath, System.Text.Json.JsonSerializer.Serialize(_engine.Live())); } catch { }
     }
 
     // ===================================================================== the other clocks
@@ -552,7 +575,9 @@ public partial class MainWindow : Window
         {
             await using var link = await CompanionLink.ConnectAsync(CompanionLink.FindPort());
             bool live = await link.InstallModule(await File.ReadAllBytesAsync(tgz));
-            if (live) CompStatus.Text = "Module installed. In Companion it's listed under Connections as Showstream: Production+.";
+            int moved = live ? await link.UseNewestModule() : 0;
+            if (live) CompStatus.Text = "Module installed. In Companion it's listed under Connections as Showstream: Production+."
+                                        + (moved > 0 ? $" {moved} connection(s) moved to the newest version; older versions removed." : "");
             else MessageBox.Show(this, "The module is installed in Companion's modules folder.\n\nRestart Companion (quit it from the tray icon and open it again) so it loads Showstream: Production+.", "Timer+", MessageBoxButton.OK, MessageBoxImage.Information);
             await Task.Delay(1200);
         }
@@ -585,6 +610,7 @@ public partial class MainWindow : Window
                 MessageBox.Show(this, "The module was copied into Companion's modules folder. Restart Companion, then press this button again to add the page.", "Timer+", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
+            await link.UseNewestModule();   // the page's actions come from the newest module, so the connection must use it
             string label = await link.ImportPage(await File.ReadAllBytesAsync(page), target);
             CompStatus.Text = $"The Timer+ page is on page {target}, using the '{label}' connection.";
             CompPage.Text = "";

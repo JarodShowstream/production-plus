@@ -27,7 +27,7 @@
                 <TextBlock Text="English ⇄ French interpretation with live passthrough" Foreground="{StaticResource Dim}" FontSize="12"/>
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal" Margin="0,0,16,0" VerticalAlignment="Center"><th:SettingsMenu App="Interpret+" Folder="InterpretPlus"/><th:ThemeToggle/></StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,16,0" VerticalAlignment="Center"><th:ModeToggle Folder="InterpretPlus"/><th:SettingsMenu App="Interpret+" Folder="InterpretPlus"/><th:ThemeToggle/></StackPanel>
                 <Rectangle Width="59.7" Height="22" Opacity="0.55" Fill="{StaticResource Text}" Margin="0,0,18,0"><Rectangle.OpacityMask><ImageBrush ImageSource="Assets/showstream-white.png" Stretch="Uniform"/></Rectangle.OpacityMask></Rectangle>
                 <Border Padding="14,7" Background="{StaticResource Chip}" BorderBrush="{StaticResource Line}" BorderThickness="1">
                     <StackPanel Orientation="Horizontal"><Ellipse x:Name="EngineLight" Style="{StaticResource Light}"/><TextBlock x:Name="EngineText" Text="Stopped" FontWeight="SemiBold"/></StackPanel>
@@ -89,8 +89,8 @@
                     </StackPanel>
                 </Border>
 
-                <TextBlock Text="Solo, in your headphones" Style="{StaticResource Section}" Margin="0,6,0,8"/>
-                <Border Style="{StaticResource CardStyle}" Padding="14">
+                <TextBlock th:Mode.Advanced="True" Text="Solo, in your headphones" Style="{StaticResource Section}" Margin="0,6,0,8"/>
+                <Border th:Mode.Advanced="True" Style="{StaticResource CardStyle}" Padding="14">
                     <StackPanel>
                         <UniformGrid Columns="3" Margin="0,0,-6,10">
                             <ToggleButton x:Name="SoloFloor" Content="Floor" Style="{StaticResource Toggle}" Click="Solo_Click"/>
@@ -108,7 +108,7 @@
         </ScrollViewer>
 
         <TabControl Grid.Row="1" Grid.Column="2">
-            <TabItem Header="Transcript">
+            <TabItem th:Mode.Advanced="True" Header="Transcript">
         <DockPanel>
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -147,9 +147,9 @@
                         <Button DockPanel.Dock="Right" Content="Load" Padding="10,4" Margin="6,0,0,0" Click="PresetLoad_Click"/>
                         <ComboBox x:Name="PresetBox" IsEditable="True" ToolTip="Pick a client preset, or type a new name and Save" DropDownOpened="PresetBox_Opened"/>
                     </DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="Glossary" Style="{StaticResource Section}" Margin="0,12,0,4"/>
-                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,0,0,8" Text="One per line, heard = written. Fixes names and terms in the transcript and the translation."/>
-                    <TextBox x:Name="GlossaryBox" AcceptsReturn="True" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" TextChanged="Any_Changed" FontFamily="Cascadia Mono, Consolas"/>
+                    <TextBlock th:Mode.Advanced="True" DockPanel.Dock="Top" Text="Glossary" Style="{StaticResource Section}" Margin="0,12,0,4"/>
+                    <TextBlock th:Mode.Advanced="True" DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,0,0,8" Text="One per line, heard = written. Fixes names and terms in the transcript and the translation."/>
+                    <TextBox th:Mode.Advanced="True" x:Name="GlossaryBox" AcceptsReturn="True" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" TextChanged="Any_Changed" FontFamily="Cascadia Mono, Consolas"/>
                 </DockPanel>
             </Border>
             </TabItem>
@@ -181,7 +181,7 @@
                 </Border>
                 </StackPanel></ScrollViewer>
             </TabItem>
-            <TabItem Header="Engine">
+            <TabItem th:Mode.Advanced="True" Header="Engine">
                 <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
                         <Border Style="{StaticResource CardStyle}">
                     <StackPanel>
