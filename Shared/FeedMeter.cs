@@ -13,6 +13,8 @@ public sealed class FeedMeter
     static readonly ConcurrentDictionary<string, FeedMeter> All = new();
     /// <summary>Set by apps that send only on change (Timer+).</summary>
     public static bool StillApp;
+    /// <summary>This one feed sends only when its picture changes (other feeds of the app may run at a steady rate).</summary>
+    public bool Still;
 
     readonly long[] _t = new long[1300];       // 10 s at up to 120 fps
     int _n, _w, _h; double _expected;
@@ -48,7 +50,7 @@ public sealed class FeedMeter
             // count the time since the last frame too, so a feed that has stopped drops towards 0
             double span = gaps > 0 ? Math.Max((last - first) / (double)Stopwatch.Frequency, (now - first) / (double)Stopwatch.Frequency - 1) : 0;
             double mean = gaps > 0 ? sum / gaps : 0, jitter = gaps > 1 ? Math.Sqrt(Math.Max(0, sq / gaps - mean * mean)) : 0;
-            return new(Math.Round(span > 0 ? gaps / span : 0, 2), Math.Round(_expected, 2), Math.Round(jitter, 1), late, _w, _h, StillApp);
+            return new(Math.Round(span > 0 ? gaps / span : 0, 2), Math.Round(_expected, 2), Math.Round(jitter, 1), late, _w, _h, StillApp || Still);
         }
     }
 }

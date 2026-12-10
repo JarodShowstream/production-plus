@@ -221,6 +221,7 @@ public partial class MainWindow : Window     // tabs: MainWindow.Tabs.cs
                 UpdateBtn.Content = $"Update to {_latest.Version.ToString(3)}";
                 UpdateBtn.Style = (Style)FindResource("AccentButton");
                 UpdateBtn.ClearValue(BackgroundProperty);
+                if (quiet && SkippedVersion != _latest.Tag) await ShowUpdatePopup(_latest);
             }
             else
             {
@@ -233,12 +234,50 @@ public partial class MainWindow : Window     // tabs: MainWindow.Tabs.cs
         UpdateBtn.IsEnabled = true;
     }
 
+    private static string SkipPath => System.IO.Path.Combine(Suite.DataDir, "update-skip.txt");
+    private static string? SkippedVersion { get { try { return System.IO.File.ReadAllText(SkipPath).Trim(); } catch { return null; } } }
+
+    /// <summary>On opening Production+: what's new in the release, with Update now / Later. Nothing installs without a click.</summary>
+    private async Task ShowUpdatePopup(Updater.Release rel)
+    {
+        string notes = await Updater.Notes(rel);
+        var running = Suite.Apps.Where(a => { using var p = a.Running(); return p != null; }).Select(a => a.Name).ToList();
+        var body = new StackPanel { Margin = new Thickness(26, 20, 26, 22) };
+        var w = new Window { Owner = this, Title = "Update available", Width = 560, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner, Style = (Style)FindResource("DarkWindow"), Icon = Icon, Content = body, ShowInTaskbar = false };
+        Showstream.Theming.ThemeManager.TitleBar(w);
+        body.Children.Add(new TextBlock { Text = $"Production+ {rel.Version.ToString(3)} is available", FontSize = 22, FontWeight = FontWeights.Bold, FontFamily = new FontFamily("Bahnschrift") });
+        body.Children.Add(new TextBlock { Text = $"You have {Updater.Current.ToString(3)}.", Foreground = (Brush)FindResource("Dim"), Margin = new Thickness(0, 4, 0, 12) });
+        if (notes.Length > 0)
+            body.Children.Add(new ScrollViewer { MaxHeight = 280, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 0, 0, 12),
+                Content = new TextBlock { Text = notes, TextWrapping = TextWrapping.Wrap, LineHeight = 21 } });
+        body.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12), Foreground = (Brush)FindResource(running.Count > 0 ? "Warn" : "Dim"),
+            Text = running.Count > 0 ? $"Updating closes {string.Join(", ", running)}, which stops their NDI outputs. Don't update during a show." : "Your settings are kept." });
+        var skip = new CheckBox { Content = $"Don't remind me about {rel.Version.ToString(3)}", Margin = new Thickness(0, 0, 0, 16) };
+        body.Children.Add(skip);
+        bool go = false;
+        var now = new Button { Content = "Update now", Style = (Style)FindResource("AccentButton"), Padding = new Thickness(16, 6, 16, 6) };
+        var later = new Button { Content = "Later", Padding = new Thickness(16, 6, 16, 6), Margin = new Thickness(10, 0, 0, 0), IsDefault = true, IsCancel = true };
+        now.Click += (_, _) => { go = true; w.Close(); };
+        later.Click += (_, _) => w.Close();
+        body.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { now, later } });
+        w.ShowDialog();
+        if (skip.IsChecked == true) try { System.IO.File.WriteAllText(SkipPath, rel.Tag); } catch { }
+        if (go) await Install();
+    }
+
     private async void Update_Click(object sender, RoutedEventArgs e)
     {
         if (_latest == null) { await CheckForUpdate(quiet: false); return; }
         var r = MessageBox.Show(this, $"Download and install Production+ {_latest.Version.ToString(3)}?\n\nSetup closes the Production+ apps that are running (which stops their NDI outputs) and keeps your settings.",
                                 "Update Production+", MessageBoxButton.OKCancel, MessageBoxImage.Question);
         if (r != MessageBoxResult.OK) return;
+        await Install();
+    }
+
+    private async Task Install()
+    {
+        if (_latest == null || _updating) return;
         _updating = true; UpdateBtn.IsEnabled = false;
         try
         {

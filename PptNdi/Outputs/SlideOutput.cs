@@ -25,7 +25,7 @@ public sealed class SlideOutput : IDisposable
     public SlideOutput(Settings s)
     {
         var (n, d) = Settings.ParseFps(s.SlideFps);
-        _pump = new NdiVideoPump(s.SlideName, n, d, s.OutputWidth, s.OutputHeight);
+        _pump = new NdiVideoPump(s.SlideName, n, d, s.OutputWidth, s.OutputHeight, continuous: true);
         if (s.AudioEnabled)
         {
             _audio = new AudioSource((p, rate, ch, samples) => _pump.Sender.SendAudio(p, rate, ch, samples));

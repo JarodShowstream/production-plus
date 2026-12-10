@@ -26,6 +26,21 @@ public partial class MainWindow
     private const uint NOSIZE = 1, NOMOVE = 2, NOZORDER = 4, NOACTIVATE = 0x10, SHOWWINDOW = 0x40;
     private const int SW_SHOWNOACTIVATE = 4, SW_SHOWMINNOACTIVE = 7;
 
+    // Docked apps hide their own taskbar buttons so only Production+ shows; Release puts them back
+    [ComImport, Guid("56FDF342-FD6D-11d0-958A-006097C9A090"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface ITaskbarList { void HrInit(); void AddTab(IntPtr h); void DeleteTab(IntPtr h); void ActivateTab(IntPtr h); void SetActiveAlt(IntPtr h); }
+    [ComImport, Guid("56FDF344-FD6D-11d0-958A-006097C9A090")] private class TaskbarListClass { }
+    private ITaskbarList? _taskbar;
+    private void TaskbarButton(IntPtr h, bool show)
+    {
+        try
+        {
+            if (_taskbar == null) { _taskbar = (ITaskbarList)new TaskbarListClass(); _taskbar.HrInit(); }
+            if (show) _taskbar.AddTab(h); else _taskbar.DeleteTab(h);
+        }
+        catch { } // no taskbar (Explorer restarting): the button just stays as it is
+    }
+
     private sealed class Tab
     {
         public required string Id, Name; public required Brush Accent;
@@ -98,7 +113,12 @@ public partial class MainWindow
                 new TextBlock { Text = name, FontFamily = new FontFamily("Bahnschrift"), FontSize = 16, VerticalAlignment = VerticalAlignment.Center }, dock } } };
         var t = new Tab { Id = id, Name = name, Accent = acc, Look = look, Dock = dock };
         look.MouseLeftButtonUp += (_, e) => { if (e.OriginalSource is DependencyObject d && IsInside(d, dock)) return; Select(id); };
-        dock.Click += (_, _) => { if (Docked(t)) Undock(t); else DockIt(t); };
+        dock.Click += (_, _) => DockIt(t);
+        // undocking is on right-click only, so a stray click on the tab can't pop the app out
+        var undock = new MenuItem { Header = $"Undock {name} into its own window" };
+        undock.Click += (_, _) => Undock(t);
+        look.ContextMenu = new ContextMenu { Items = { undock } };
+        look.ContextMenuOpening += (_, e) => { if (!Docked(t)) e.Handled = true; };
         return t;
     }
 
@@ -124,8 +144,10 @@ public partial class MainWindow
         {
             t.Look.Background = (Brush)FindResource(_sel == t.Id ? "Card" : "Deep");
             t.Look.BorderBrush = _sel == t.Id ? t.Accent : Brushes.Transparent;
-            t.Dock.Content = Docked(t) ? "⇱" : "⇲";
-            t.Dock.ToolTip = Docked(t) ? $"Undock: give {t.Name} its own window again" : $"Dock: show {t.Name} inside Production+";
+            t.Dock.Content = "⇲";
+            t.Dock.Visibility = Docked(t) ? Visibility.Collapsed : Visibility.Visible;
+            t.Dock.ToolTip = $"Dock: show {t.Name} inside Production+";
+            t.Look.ToolTip = Docked(t) ? $"Right-click to undock {t.Name} into its own window" : null;
         }
         bool app = _sel != "home" && _tabs.ContainsKey(_sel);
         Rack.Visibility = app ? Visibility.Collapsed : Visibility.Visible;
@@ -171,11 +193,13 @@ public partial class MainWindow
             else if (!open && raise) SetWindowPos(t.Hwnd, Me, area.L, area.T, area.R - area.L, area.B - area.T, NOACTIVATE);      // just behind Production+
             else if (moved) SetWindowPos(t.Hwnd, IntPtr.Zero, area.L, area.T, area.R - area.L, area.B - area.T, NOACTIVATE | NOZORDER);
             t.Placed = area;
+            TaskbarButton(t.Hwnd, show: false); // every pass: Windows can add the button back when the app is activated
         }
     }
 
     private void Release(Tab t)
     {
+        if (IsWindow(t.Hwnd)) TaskbarButton(t.Hwnd, show: true);
         if (t.Before is { } b && IsWindow(t.Hwnd)) SetWindowPos(t.Hwnd, IntPtr.Zero, b.L, b.T, b.R - b.L, b.B - b.T, NOACTIVATE | NOZORDER);
         t.Before = null; t.Placed = default;
     }

@@ -211,6 +211,9 @@ public sealed class NdiSender : IDisposable
 
     public int Connections => _inst == IntPtr.Zero ? 0 : NdiLib.NDIlib_send_get_no_connections(_inst, 0);
 
+    /// <summary>Tells Sentry+ this feed sends only when its picture changes, so a low frame rate is normal.</summary>
+    public bool Still { set => _meter.Still = value; }
+
     public void SendVideo(IntPtr data, int w, int h, int stride, int frN, int frD)
     {
         if (_inst == IntPtr.Zero) return;
@@ -259,7 +262,7 @@ public sealed unsafe class NdiVideoPump : IDisposable
 
     public NdiVideoPump(string name, int frN, int frD, int w, int h)
     {
-        Sender = new NdiSender(name, clockVideo: true);
+        Sender = new NdiSender(name, clockVideo: true) { Still = true };
         _n = frN; _d = frD;
         _sw = _pw = w; _sh = _ph = h;
         _send = GC.AllocateArray<byte>(w * h * 4, pinned: true);
@@ -283,6 +286,7 @@ public sealed unsafe class NdiVideoPump : IDisposable
             }
             _pw = w; _ph = h; _hasPending = true;
         }
+        _wake.Set();
     }
 
     public void PublishBlack(int w, int h)
@@ -293,26 +297,42 @@ public sealed unsafe class NdiVideoPump : IDisposable
 
     public (int w, int h) CurrentSize { get { lock (_gate) return (_pw, _ph); } }
 
+    private readonly AutoResetEvent _wake = new(false);
+
+    // Sends a frame only when the picture changed, a receiver just connected, or once a second to keep receivers alive,
+    // and nothing while nobody receives. A moving prompter still goes out every frame, clocked as before.
     private void Loop()
     {
+        int lastConn = 0; long lastSend = 0;
         while (_run)
         {
+            bool fresh;
             lock (_gate)
             {
-                if (_hasPending)
+                fresh = _hasPending;
+                if (fresh)
                 {
                     (_pending, _send) = (_send, _pending);
                     _sw = _pw; _sh = _ph; _hasPending = false;
                 }
             }
-            fixed (byte* p = _send) Sender.SendVideo((IntPtr)p, _sw, _sh, _sw * 4, _n, _d); // blocks (clocked)
-            Interlocked.Increment(ref Sent);
+            int conn = Sender.Connections;
+            long now = Environment.TickCount64;
+            if (conn > 0 && (fresh || conn > lastConn || now - lastSend >= 1000))
+            {
+                fixed (byte* p = _send) Sender.SendVideo((IntPtr)p, _sw, _sh, _sw * 4, _n, _d); // blocks (clocked)
+                Interlocked.Increment(ref Sent);
+                lastSend = now;
+            }
+            else _wake.WaitOne(200); // a new frame wakes this at once
+            lastConn = conn;
         }
     }
 
     public void Dispose()
     {
         _run = false;
+        _wake.Set();
         _thread.Join(2000);
         Sender.Dispose();
     }

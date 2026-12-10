@@ -89,7 +89,9 @@ public sealed partial class PptMonitor : IDisposable
             DoSlideMoves();
             try { Poll(); LastError = null; }
             catch (Exception ex) { LastError = ex.GetType().Name + ": " + ex.Message; Log.Write("Poll", ex); }
-            if (++_gcCounter % 30 == 0) { GC.Collect(); GC.WaitForPendingFinalizers(); } // release stale COM proxies
+            // release stale COM proxies (so PowerPoint can quit); they're all recent, so a young-generation pass is enough
+            // and doesn't pause the whole app the way a full collection did every 3 s
+            if (++_gcCounter % 30 == 0) { GC.Collect(1); GC.WaitForPendingFinalizers(); }
             _wake.WaitOne(100);     // a deck job wakes the loop at once
         }
     }
@@ -309,7 +311,37 @@ public sealed partial class PptMonitor : IDisposable
     private static object? GetActive(string progId)
     {
         if (CLSIDFromProgID(progId, out var clsid) != 0) return null;
-        return GetActiveObject(ref clsid, IntPtr.Zero, out var o) == 0 ? o : null;
+        return GetActiveObject(ref clsid, IntPtr.Zero, out var o) == 0 ? o : FromWindow();
+    }
+
+    [DllImport("oleacc.dll")] private static extern int AccessibleObjectFromWindow(IntPtr h, uint id, ref Guid iid, [MarshalAs(UnmanagedType.IDispatch)] out object? o);
+    [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, EnumProc p, IntPtr l);
+    private static long _lastFromWindow;
+
+    /// <summary>Office joins the running-object table only after its window first loses focus, so a PowerPoint that was opened
+    /// and never clicked away from is invisible to GetActiveObject. Reach it through its document window instead.</summary>
+    private static object? FromWindow()
+    {
+        long now = Environment.TickCount64;
+        if (now - _lastFromWindow < 1000) return null; // fallback at most once a second while PowerPoint is missing
+        _lastFromWindow = now;
+        var pids = System.Diagnostics.Process.GetProcessesByName("POWERPNT").Select(p => (uint)p.Id).ToHashSet();
+        if (pids.Count == 0) return null;
+        IntPtr doc = IntPtr.Zero;
+        var sb = new System.Text.StringBuilder(64);
+        EnumWindows((h, _) =>
+        {
+            GetWindowThreadProcessId(h, out var pid);
+            if (!pids.Contains(pid)) return true;
+            EnumChildWindows(h, (c, _) => { sb.Clear(); GetClassName(c, sb, 64); if (sb.ToString() == "mdiClass") { doc = c; return false; } return true; }, IntPtr.Zero);
+            return doc == IntPtr.Zero;
+        }, IntPtr.Zero);
+        if (doc == IntPtr.Zero) return null; // no deck open: nothing to show anyway
+        var iid = new Guid("00020400-0000-0000-C000-000000000046"); // IDispatch
+        if (AccessibleObjectFromWindow(doc, 0xFFFFFFF0 /* OBJID_NATIVEOM */, ref iid, out var w) != 0 || w == null) return null;
+        try { return ((dynamic)w).Application; }
+        catch { return null; }
+        finally { Marshal.ReleaseComObject(w); }
     }
 
     public void Dispose()

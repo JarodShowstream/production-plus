@@ -81,15 +81,18 @@ public sealed class RecorderWindow : Window
         body.Children.Add(Hint("When recording must be running. Agenda times record the lead time early; changing the minutes above moves them all. Past ones stay listed (dimmed)."));
         body.Children.Add(_starts);
         var day = new DatePicker { SelectedDate = DateTime.Today, Width = 140 };
-        var time = new TextBox { Width = 90, Text = "", ToolTip = "10:30, 1:15 pm or 13:15", VerticalContentAlignment = VerticalAlignment.Center };
+        // pick from the list (every 15 minutes) or type: typing "1:3" jumps to 1:30 PM
+        var time = new ComboBox { IsEditable = true, Width = 120, ToolTip = "Pick a time, or type one: 10:30, 1:15 pm or 13:15", VerticalContentAlignment = VerticalAlignment.Center };
+        for (int m = 6 * 60; m < 24 * 60; m += 15) time.Items.Add(DateTime.Today.AddMinutes(m).ToString("h:mm tt", CultureInfo.CurrentCulture));
+        var timeBad = new TextBlock { Text = "Pick or type a time", Foreground = Res("Bad"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Collapsed };
         var label = new TextBox { Width = 220, ToolTip = "What it's for (optional)", VerticalContentAlignment = VerticalAlignment.Center };
         body.Children.Add(Row(new TextBlock { Text = "Record from (exact)", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) }, day, Gap(), Hinted(time, "e.g. 8:50 AM"), Gap(), Hinted(label, "e.g. Doors open, day 2"),
             Btn("Add", () =>
             {
-                if (day.SelectedDate is not { } d || !TryTime(time.Text, out var t)) { time.BorderBrush = Res("Bad"); return; }
-                time.ClearValue(BorderBrushProperty);
-                AddStart(d.Date + t, label.Text.Trim().Length > 0 ? label.Text.Trim() : "Added by hand", exact: true); time.Clear(); label.Clear();
-            })));
+                if (day.SelectedDate is not { } d || !TryTime(time.Text, out var t)) { timeBad.Visibility = Visibility.Visible; return; }
+                timeBad.Visibility = Visibility.Collapsed;
+                AddStart(d.Date + t, label.Text.Trim().Length > 0 ? label.Text.Trim() : "Added by hand", exact: true); time.SelectedIndex = -1; time.Text = ""; label.Clear();
+            }), timeBad));
 
         body.Children.Add(Section("From the client's agenda"));
         body.Children.Add(Hint("Open the client's run of show (Word, Excel or CSV), or paste its text (from a PDF or email). It suggests a start for the first item "

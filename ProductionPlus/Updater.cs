@@ -54,6 +54,20 @@ public static class Updater
         return null;
     }
 
+    /// <summary>What's new: the release commit's message (its bullet list), without the attribution line. "" if GitHub can't say.</summary>
+    public static async Task<string> Notes(Release r)
+    {
+        try
+        {
+            using var http = Http();
+            using var doc = JsonDocument.Parse(await http.GetStringAsync($"https://api.github.com/repos/{Repo}/commits/{Uri.EscapeDataString(r.Tag)}"));
+            var msg = doc.RootElement.GetProperty("commit").GetProperty("message").GetString() ?? "";
+            var lines = msg.Replace("\r", "").Split('\n').Skip(1).Where(l => !l.StartsWith("Co-Authored-By", StringComparison.OrdinalIgnoreCase));
+            return string.Join("\n", lines).Trim();
+        }
+        catch { return ""; }
+    }
+
     public static bool IsNewer(Release r) => Normal(r.Version) > Normal(Current);
     static Version Normal(Version v) => new(v.Major, v.Minor, Math.Max(0, v.Build));
 

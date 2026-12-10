@@ -46,6 +46,7 @@ public partial class MainWindow : Window, IAppHost
     public MainWindow()
     {
         InitializeComponent();
+        StateChanged += (_, _) => ApplyPreviewMode();
         _inited = true;
         _fonts = Fonts.SystemFontFamilies
             .Where(f => PromptOutput.HasLetters(new Typeface(f, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal)))
@@ -522,6 +523,7 @@ public partial class MainWindow : Window, IAppHost
     private void ApplyPreviewMode()
     {
         var o = Out; if (o == null) return;
+        if (WindowState == WindowState.Minimized) { o.PreviewInterval = 3600f; return; }   // nobody sees it: don't draw it
         if (_promptMode) { o.PreviewScale = 0.5f; o.PreviewInterval = 0.033f; o.PreviewOnly = _pmShowPrompter ? 1 : 2; }
         else { o.PreviewScale = 0.25f; o.PreviewInterval = 0.066f; o.PreviewOnly = 0; }
     }

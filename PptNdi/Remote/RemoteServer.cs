@@ -91,6 +91,9 @@ public sealed class RemoteServer : IAsyncDisposable
 
     private void WakeAll() { foreach (var c in _clients.Values) c.Wake(); }
 
+    // the notes preview is a full-size JPEG per redraw: only make it while a full (non-lite) remote page is open
+    private void WantThumbs() { if (_notes != null) _notes.ThumbnailWanted = _clients.Values.Any(c => !c.Lite); }
+
     public async Task StartAsync()
     {
         var b = WebApplication.CreateSlimBuilder();
@@ -149,6 +152,7 @@ public sealed class RemoteServer : IAsyncDisposable
         var id = Guid.NewGuid();
         var client = new Client { Ws = ws, Lite = ctx.Request.Query["lite"] == "1" };
         _clients[id] = client;
+        WantThumbs();
         var cts = new CancellationTokenSource();
         var sender = Task.Run(() => SendLoop(client, cts.Token));
         client.Wake();
@@ -173,6 +177,7 @@ public sealed class RemoteServer : IAsyncDisposable
         finally
         {
             _clients.TryRemove(id, out _);
+            WantThumbs();
             cts.Cancel();
             client.Wake();
             try { await sender; } catch { }

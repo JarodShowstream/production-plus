@@ -11,7 +11,9 @@ public sealed class Settings
     public string NextName { get; set; } = "PPT Next";
     public string NotesName { get; set; } = "PPT Notes";
 
-    public string SlideFps { get; set; } = "60";
+    public string SlideFps { get; set; } = "30";
+    /// <summary>Bumped when a default changes, so saved settings that still hold the old default move to the new one.</summary>
+    public int DefaultsVersion { get; set; } = 1;
     public string StaticFps { get; set; } = "30";
     public int OutputWidth { get; set; } = 1920;
     public int OutputHeight { get; set; } = 1080;
@@ -73,7 +75,17 @@ public sealed class Settings
 
     public static Settings Load()
     {
-        try { if (File.Exists(FilePath)) return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new(); }
+        try
+        {
+            if (File.Exists(FilePath))
+            {
+                var json = File.ReadAllText(FilePath);
+                var s = JsonSerializer.Deserialize<Settings>(json) ?? new();
+                // files from before version 1 lack the field: 60 fps was the old default, 30 is the new one
+                if (!json.Contains("\"DefaultsVersion\"") && s.SlideFps == "60") s.SlideFps = "30";
+                return s;
+            }
+        }
         catch { }
         return new();
     }

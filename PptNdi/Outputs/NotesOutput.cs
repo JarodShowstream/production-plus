@@ -70,6 +70,13 @@ public sealed class NotesOutput : IDisposable
 
     public event Action<NotesStatus>? StatusChanged;
     public event Action<byte[]>? ThumbnailReady;
+    private volatile bool _thumbWanted;
+    /// <summary>Set by the web remote while a page that shows the preview is open. Turning it on sends a fresh preview at once.</summary>
+    public bool ThumbnailWanted
+    {
+        get => _thumbWanted;
+        set { bool was = _thumbWanted; _thumbWanted = value; if (value && !was) Post(() => { _lastThumb = 0; _dirty = true; }); }
+    }
     public NotesStatus Status { get; private set; }
     public int NotesConnections => _notes?.Pump.Sender.Connections ?? 0;
     public int PrompterConnections => _prompter?.Pump.Sender.Connections ?? 0;
@@ -95,7 +102,8 @@ public sealed class NotesOutput : IDisposable
         Status = MakeStatus();
         _timer = _rt.Dispatcher.Invoke(() =>
         {
-            var t = new DispatcherTimer(DispatcherPriority.Render, _rt.Dispatcher) { Interval = TimeSpan.FromMilliseconds(16) };
+            // tick at the feed's own frame rate: drawing more often than it sends was wasted work
+            var t = new DispatcherTimer(DispatcherPriority.Render, _rt.Dispatcher) { Interval = TimeSpan.FromSeconds((double)d / n) };
             t.Tick += (_, _) => Tick();
             t.Start();
             return t;
@@ -363,7 +371,7 @@ public sealed class NotesOutput : IDisposable
         Status = MakeStatus();
         StatusChanged?.Invoke(Status);
 
-        if (ThumbnailReady != null && now - _lastThumb > 0.033 && Primary.Surface != null)
+        if (_thumbWanted && ThumbnailReady != null && now - _lastThumb > 0.033 && Primary.Surface != null)
         {
             _lastThumb = now;
             BitmapSource src = Primary.Surface.Bitmap;

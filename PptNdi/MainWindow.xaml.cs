@@ -229,7 +229,7 @@ public partial class MainWindow : Window, IAppHost
         _s.NotesEnabled = NotesEnabled.IsChecked == true; _s.PrompterEnabled = PrompterEnabled.IsChecked == true;
         _s.SlideName = Clean(SlideName.Text, "PPT Slide"); _s.NextName = Clean(NextName.Text, "PPT Next");
         _s.NotesName = Clean(NotesName.Text, "PPT Notes"); _s.PrompterName = Clean(PrompterName.Text, "PPT Teleprompter");
-        _s.SlideFps = SlideFps.SelectedItem as string ?? "60"; _s.StaticFps = StaticFps.SelectedItem as string ?? "30";
+        _s.SlideFps = SlideFps.SelectedItem as string ?? "30"; _s.StaticFps = StaticFps.SelectedItem as string ?? "30";
         var res = (OutputRes.SelectedItem as string ?? "1920x1080").Split('x');
         _s.OutputWidth = int.Parse(res[0]); _s.OutputHeight = int.Parse(res[1]);
         _s.AudioEnabled = AudioEnabled.IsChecked == true;
