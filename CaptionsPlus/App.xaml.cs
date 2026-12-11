@@ -53,7 +53,7 @@ public partial class App : Application
             if (h != IntPtr.Zero) { ShowWindow(h, 9); SetForegroundWindow(h); }
             Shutdown(); return;
         }
-        DispatcherUnhandledException += (_, x) => { Log.Write("UI", x.Exception); x.Handled = true; };
+        DispatcherUnhandledException += (_, x) => { Log.Write("UI", x.Exception); x.Handled = true; if (MainWindow is not { IsVisible: true }) Shutdown(1); }; // the window never opened: quit, or the app keeps running invisible and Production+ can't close or restart it
         base.OnStartup(e);
         var w = new MainWindow();
         if (e.Args.Contains("--noactivate")) w.ShowActivated = false;

@@ -15,7 +15,7 @@ public partial class App : Application
     {
         Showstream.Theming.SettingsFile.WaitForOld(e.Args);
         Showstream.Theming.ThemeManager.Init(this);
-        DispatcherUnhandledException += (_, ex) => { Log.Write("UI", ex.Exception); ex.Handled = true; };
+        DispatcherUnhandledException += (_, ex) => { Log.Write("UI", ex.Exception); ex.Handled = true; if (MainWindow is not { IsVisible: true }) Shutdown(1); }; // the window never opened: quit, or the app keeps running invisible and Production+ can't close or restart it
 
         // hidden diagnostic: PromptPlus.exe --grab "NDI NAME" out.png
         if (e.Args.Length >= 3 && e.Args[0] == "--grab")

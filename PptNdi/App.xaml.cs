@@ -118,6 +118,7 @@ public partial class App : Application
             Log.Write("UI", a.Exception);
             MessageBox.Show(a.Exception.Message, "PPT+ - error", MessageBoxButton.OK, MessageBoxImage.Error);
             a.Handled = true;
+            if (MainWindow is not { IsVisible: true }) Shutdown(1); // the window never opened: quit, or the app keeps running invisible and Production+ can't close or restart it
         };
         base.OnStartup(e);
         var mw = new MainWindow();

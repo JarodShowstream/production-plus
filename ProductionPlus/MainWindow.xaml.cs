@@ -186,7 +186,8 @@ public partial class MainWindow : Window     // tabs: MainWindow.Tabs.cs
         if (MessageBox.Show(this, $"Close {r.App.Name}? Its NDI feeds stop" + (rx > 0 ? $", and {rx} receiver{(rx == 1 ? " is" : "s are")} using them." : "."),
                             "Production+", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
         using var p = Running(r.App);
-        p?.CloseMainWindow();       // the same as its own X: it can still ask about unsaved work
+        // the same as its own X, so it can still ask about unsaved work; with no window it's stuck, so end it
+        if (p != null && !p.CloseMainWindow()) try { p.Kill(); } catch { }
     }
 
     private void ExportAll_Click(object sender, RoutedEventArgs e) => Try(() => ConfigBackup.Export(this));

@@ -65,9 +65,10 @@ public sealed class PresenterEditor : StackPanel
     private Border MakeBox(string id, string label, string color)
     {
         var c = (Color)ColorConverter.ConvertFromString(color);
+        var look = new FrameworkElementFactory(typeof(Border));
+        look.SetValue(Border.BackgroundProperty, new SolidColorBrush(c));   // before the template is used: it seals then
         var grip = new Thumb { Width = 44, Height = 44, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Cursor = Cursors.SizeNWSE,
-            Template = new ControlTemplate(typeof(Thumb)) { VisualTree = new FrameworkElementFactory(typeof(Border)) } };
-        ((FrameworkElementFactory)grip.Template.VisualTree).SetValue(Border.BackgroundProperty, new SolidColorBrush(c));
+            Template = new ControlTemplate(typeof(Thumb)) { VisualTree = look } };
         var box = new Border
         {
             Background = new SolidColorBrush(Color.FromArgb(0x55, c.R, c.G, c.B)), BorderBrush = new SolidColorBrush(c), BorderThickness = new Thickness(4), Cursor = Cursors.SizeAll,

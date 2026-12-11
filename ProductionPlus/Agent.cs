@@ -113,7 +113,8 @@ public sealed class Agent : IAsyncDisposable
         using var p = a.Running();
         if (p == null) return a.Name + " isn't running";
         lock (_gate) _watch[a.Id].StopAsked = DateTime.UtcNow;
-        if (!p.CloseMainWindow()) throw new InvalidOperationException(a.Name + " has no window to close");
+        // no window: it's stuck (the suite apps never hide their window), so end it
+        if (!p.CloseMainWindow()) { p.Kill(); p.WaitForExit(5000); return a.Name + " had no window (it was stuck), so it was ended"; }
         return p.WaitForExit(5000) ? "Closed " + a.Name : a.Name + " was asked to close but is still open. It may be showing a question on that PC.";
     }
 
