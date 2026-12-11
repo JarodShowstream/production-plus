@@ -212,7 +212,7 @@ public static class ShowReady
                 case "wifi":
                     if (WifiName() is string w) { snap.Old["wifi:" + w] = "on"; Netsh($"interface set interface name=\"{w}\" admin=disabled"); }
                     break;
-                case "time": Exec("w32tm", "/resync /force"); break;
+                case "time": SyncClock(); break;
                 default:
                     if (st.Id.StartsWith("close:")) CloseApp(st.Id[6..], snap);
                     break;
@@ -284,6 +284,9 @@ public static class ShowReady
         {
             if (!snap.Old.ContainsKey("scheme")) snap.Old["scheme"] = active;
             if (!active.Equals(target, StringComparison.OrdinalIgnoreCase)) PowerCfg("/setactive " + target);
+            // also the Settings app's Power mode box, which is separate from the plan
+            if (PowerGetEffectiveOverlayScheme(out var was) == 0 && PowerSetActiveOverlayScheme(BestPerformance) == 0 && !snap.Old.ContainsKey("overlay"))
+                snap.Old["overlay"] = was.ToString();
             return;
         }
         // Modern Standby laptops only have Balanced: use its Best performance mode (the Settings slider) instead
@@ -355,7 +358,20 @@ public static class ShowReady
     }
 
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(3) };
-    static string AgentPost(string path) => Http.PostAsync($"http://127.0.0.1:{Agent.Port}/api/agent/{path}", null).GetAwaiter().GetResult().EnsureSuccessStatusCode().Content.ReadAsStringAsync().GetAwaiter().GetResult();
+    static string AgentPost(string path)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{Agent.Port}/api/agent/{path}");
+        req.Headers.Add("X-ProdPlus", "1");   // the agent refuses POSTs without it
+        return Http.Send(req).EnsureSuccessStatusCode().Content.ReadAsStringAsync().GetAwaiter().GetResult();
+    }
+
+    // Windows Time stops itself when idle on PCs not on a domain; resync fails with 0x80070426 until it runs
+    static void SyncClock()
+    {
+        try { Exec("net", "start w32time"); } catch { }   // fails if already running
+        try { Exec("w32tm", "/resync /force"); }
+        catch { Thread.Sleep(2000); Exec("w32tm", "/resync /force"); }   // a just-started service may not have a time source yet
+    }
 
     static void AutoRestart(Snapshot snap)
     {
