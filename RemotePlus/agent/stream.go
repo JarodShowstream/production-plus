@@ -33,6 +33,8 @@ type Streamer struct {
 	mon    proto.Monitor
 	bad    map[attempt]time.Time
 	good   *attempt
+	last   *StreamParams // what is streaming now, for Restart
+	noCur  bool          // someone has control: their own browser pointer is the pointer, so the video leaves it out
 }
 
 func newStreamer(a *Agent) *Streamer {
@@ -49,8 +51,25 @@ func (s *Streamer) Start(p StreamParams) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
+	s.last = &p
 	s.mu.Unlock()
 	go s.supervise(ctx, gen, p)
+}
+
+// SetControlled hides the pointer from the video while someone has control (no double pointer),
+// restarting the capture if it is running and this changes.
+func (s *Streamer) SetControlled(on bool) {
+	s.mu.Lock()
+	changed := s.noCur != on
+	s.noCur = on
+	last := s.last
+	s.mu.Unlock()
+	if changed && last != nil {
+		if sess := s.a.sess.Load(); sess != nil {
+			sess.needKey.Store(true)
+		}
+		s.Start(*last)
+	}
 }
 
 // Stop ends capture.
@@ -61,6 +80,7 @@ func (s *Streamer) Stop() {
 		s.cancel()
 		s.cancel = nil
 	}
+	s.last = nil
 	s.mon = proto.Monitor{}
 	s.mu.Unlock()
 }
@@ -184,7 +204,10 @@ func (s *Streamer) supervise(ctx context.Context, gen int, p StreamParams) {
 func (s *Streamer) runOnce(ctx context.Context, gen int, mon proto.Monitor, q proto.Quality, at attempt) (produced bool, err error) {
 	outW, outH := fitSize(mon.W, mon.H, q.MaxW)
 	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin"}
-	args = append(args, captureArgs(at.capture, mon, q.FPS, outW, outH)...)
+	s.mu.Lock()
+	cursor := !s.noCur
+	s.mu.Unlock()
+	args = append(args, captureArgs(at.capture, mon, q.FPS, outW, outH, cursor)...)
 	args = append(args, encoderArgs(at.encoder, q)...)
 	args = append(args, "-an", "-flush_packets", "1", "-f", "flv", "-flvflags", "no_duration_filesize", "pipe:1")
 

@@ -27,17 +27,21 @@ func captureMethods(pref string, mon proto.Monitor) []string {
 	return []string{"gdigrab"}
 }
 
-func captureArgs(method string, mon proto.Monitor, fps, outW, outH int) []string {
+func captureArgs(method string, mon proto.Monitor, fps, outW, outH int, cursor bool) []string {
 	scale := fmt.Sprintf("scale=%d:%d:flags=fast_bilinear,format=nv12", outW, outH)
+	draw := "0"
+	if cursor {
+		draw = "1"
+	}
 	if method == "ddagrab" {
 		return []string{
 			"-init_hw_device", fmt.Sprintf("d3d11va=dda:%d", mon.Adapter), "-filter_hw_device", "dda",
-			"-filter_complex", fmt.Sprintf("ddagrab=output_idx=%d:framerate=%d:draw_mouse=1,hwdownload,format=bgra,%s[v]", mon.Output, fps, scale),
+			"-filter_complex", fmt.Sprintf("ddagrab=output_idx=%d:framerate=%d:draw_mouse=%s,hwdownload,format=bgra,%s[v]", mon.Output, fps, draw, scale),
 			"-map", "[v]",
 		}
 	}
 	return []string{
-		"-f", "gdigrab", "-framerate", strconv.Itoa(fps), "-draw_mouse", "1",
+		"-f", "gdigrab", "-framerate", strconv.Itoa(fps), "-draw_mouse", draw,
 		"-offset_x", strconv.Itoa(mon.X), "-offset_y", strconv.Itoa(mon.Y),
 		"-video_size", fmt.Sprintf("%dx%d", mon.W, mon.H), "-i", "desktop",
 		"-vf", scale,

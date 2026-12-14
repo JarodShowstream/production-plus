@@ -1,4 +1,4 @@
-# Cables+ pin icons: python tools/cable_pins.py  ->  CablesPlus/Assets/Pins/cable_<m|a|b|c|d>_<in|out>.ico and the app icon
+# Cables+ pin icons: python tools/cable_pins.py  ->  CablesPlus/Assets/Pins/cable_<m|a|b|c|d>_<in|out>.ico (the app icon: tools/cables_logo.py)
 # Input (what apps play into) is blue, Output (what apps record from) is green; the letter says which cable.
 import os
 from PIL import Image, ImageDraw, ImageFont
@@ -21,4 +21,3 @@ sizes = [(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (256, 256)]
 for l in "MABCD":
     pin("" if l == "M" else l, "#14B4E6", True).save(os.path.join(out, "Pins", f"cable_{l.lower()}_in.ico"), sizes=sizes)
     pin("" if l == "M" else l, "#30D158", False).save(os.path.join(out, "Pins", f"cable_{l.lower()}_out.ico"), sizes=sizes)
-app = pin("C", "#14B4E6", True); app.save(os.path.join(out, "cablesplus.ico"), sizes=sizes); app.save(os.path.join(out, "cablesplus_256.png"))

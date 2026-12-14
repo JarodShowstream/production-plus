@@ -7,6 +7,7 @@ window.RemoteAudio = (() => {
   let dec = null;
   let next = 0;
   let current = '';
+  let broken = false;   // this browser can't decode it: stop retrying on every tap
 
   function setDevices(list, dev) {
     const want = dev === undefined ? current : dev;
@@ -22,17 +23,21 @@ window.RemoteAudio = (() => {
   function remoteSet(dev, by) {
     current = dev || '';
     sel.value = current;
-    if (!ctx && current) toast(`${by} turned on sound from ${current}. Pick it in the sound list to hear it.`, 5000);
+    if (!ctx && current) toast(`${by} turned on sound from ${current}. Tap the screen to hear it.`, 5000);
     next = 0;
   }
 
   function start() {
     if (!('AudioDecoder' in window)) { toast("This browser can't play the sound (needs Chrome, Edge or a recent Safari)."); return false; }
+    // iPhone: play even with the silent switch on (Safari 17+)
+    if (navigator.audioSession) try { navigator.audioSession.type = 'playback'; } catch (_) {}
     if (!ctx) ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
     ctx.resume();
     if (!dec || dec.state === 'closed') {
-      dec = new AudioDecoder({ output: play, error: () => { dec = null; } });
-      dec.configure({ codec: 'opus', sampleRate: 48000, numberOfChannels: 2 });
+      const cfg = { codec: 'opus', sampleRate: 48000, numberOfChannels: 2 };
+      dec = new AudioDecoder({ output: play, error: (e) => { dec = null; broken = true; toast("Sound stopped: this browser couldn't play it (" + e.message + ")."); } });
+      AudioDecoder.isConfigSupported(cfg).then(r => { if (!r.supported) { broken = true; toast("This browser can't play the sound (no Opus). Try Chrome, or update the phone."); } }, () => {});
+      dec.configure(cfg);
     }
     next = 0;
     return true;
@@ -58,6 +63,11 @@ window.RemoteAudio = (() => {
     const ts = Number(new DataView(buf).getBigUint64(2));
     try { dec.decode(new EncodedAudioChunk({ type: 'key', timestamp: ts, data: u8.subarray(10) })); } catch (_) { dec = null; }
   }
+
+  // sound already on (picked here before, or by someone else): browsers only start audio after a tap, so start on the first one
+  const unlock = () => { if (current && !broken && (!ctx || ctx.state !== 'running' || !dec)) start(); };
+  document.addEventListener('pointerdown', unlock, true);
+  document.addEventListener('keydown', unlock, true);
 
   sel.addEventListener('change', () => {
     current = sel.value;

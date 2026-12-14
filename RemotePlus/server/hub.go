@@ -454,7 +454,8 @@ func (h *Hub) startStream(m *Machine, v *Viewer, mon int, quality string, join b
 		mon = -1
 	}
 	req := StreamReq{Monitor: mon, Quality: q}
-	if m.want != nil && (join || *m.want == req) {
+	// join someone else's stream as it is; alone, your own pick wins (a stream left from another device must not override it)
+	if m.want != nil && (*m.want == req || (join && len(m.viewers) > 1)) {
 		h.catchUp(m, v)
 		return
 	}

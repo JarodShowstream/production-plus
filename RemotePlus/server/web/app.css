@@ -128,7 +128,7 @@ body.viewer { overflow: hidden; display: flex; flex-direction: column; height: 1
 .stage { position: relative; flex: 1; overflow: hidden; background: #000; touch-action: none;
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .stage canvas { position: absolute; transform-origin: 0 0; image-rendering: auto; outline: none; cursor: default; }
-.stage.control canvas { cursor: crosshair; }
+.stage.control canvas { cursor: default; }   /* the video has no pointer while someone controls: this arrow is it */
 .msg { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 20px;
   color: var(--muted); pointer-events: none; font-size: 15px; }
 .msg span { background: rgba(0,0,0,.65); padding: 10px 14px; border-radius: 10px; max-width: 520px; }

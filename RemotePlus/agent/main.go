@@ -33,6 +33,8 @@ type Config struct {
 	StatusPort int  // 127.0.0.1 status endpoint, 0 = off
 	Insecure   bool // accept any TLS cert (testing only)
 	ViewOnly   bool // never accept remote input on this machine
+	Supervise  bool // SYSTEM task: keep an agent running on the screen that has input (supervise_windows.go)
+	Follow     bool // started by the supervisor: exit when input moves to another desktop
 }
 
 const defaultVMixAPI = "http://127.0.0.1:8088/api"
@@ -121,6 +123,8 @@ func parseFlags(args []string) (Config, bool, string, error) {
 	fs.IntVar(&c.StatusPort, "status-port", 47215, "local status endpoint on 127.0.0.1 (0 = off)")
 	fs.BoolVar(&c.ViewOnly, "view-only", false, "never accept remote mouse/keyboard on this machine")
 	fs.BoolVar(&c.Insecure, "insecure", false, "accept any TLS certificate (testing only)")
+	fs.BoolVar(&c.Supervise, "supervise", false, "run as the SYSTEM admin-prompt helper (install-agent.ps1 sets this up)")
+	fs.BoolVar(&c.Follow, "follow-desktop", false, "exit when Windows switches desktops (used by --supervise)")
 	showVersion := fs.Bool("version", false, "print version and exit")
 	if err := fs.Parse(args); err != nil {
 		return c, false, *logPath, err
@@ -153,6 +157,10 @@ func main() {
 	if err != nil {
 		log.Fatalf("bad arguments: %v (usage: RemotePlus.exe --server https://host --token-file <path> --log <path>)", err)
 	}
+	if cfg.Supervise {
+		supervise(os.Args[1:])
+		return
+	}
 	if !singleInstance() {
 		log.Println("another RemotePlus is already running in this session; exiting")
 		return // exit code 0
@@ -164,6 +172,9 @@ func main() {
 		version, cfg.Name, cfg.ID, cfg.Server, a.ffmpeg)
 	if cfg.StatusPort > 0 {
 		go a.serveStatus(cfg.StatusPort)
+	}
+	if cfg.Follow {
+		go followDesktop()
 	}
 	a.run()
 }

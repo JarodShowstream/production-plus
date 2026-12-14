@@ -114,7 +114,7 @@ func listMonitors() []proto.Monitor {
 
 func captureMethods(string, proto.Monitor) []string { return []string{"test"} }
 
-func captureArgs(method string, mon proto.Monitor, fps, outW, outH int) []string {
+func captureArgs(method string, mon proto.Monitor, fps, outW, outH int, cursor bool) []string {
 	src := "testsrc2"
 	if mon.Index%2 == 1 {
 		src = "smptehdbars"
@@ -169,3 +169,7 @@ func singleInstance() bool {
 func hideWindow(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
 }
+
+func supervise([]string) { log.Fatal("--supervise is Windows only") }
+
+func followDesktop() {}

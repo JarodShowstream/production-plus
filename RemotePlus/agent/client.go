@@ -330,6 +330,11 @@ func (a *Agent) setViewers(v []viewerInfo) {
 	a.viewMu.Lock()
 	a.viewers = v
 	a.viewMu.Unlock()
+	ctl := false
+	for _, x := range v {
+		ctl = ctl || x.Control
+	}
+	a.streamer.SetControlled(ctl)
 }
 
 // serveStatus answers GET http://127.0.0.1:<port>/ (any path) with

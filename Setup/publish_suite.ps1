@@ -26,6 +26,7 @@ try {
 } finally { Pop-Location }
 Copy-Item "$root\RemotePlus\ffmpeg" "$rp\ffmpeg" -Recurse
 Copy-Item "$root\RemotePlus\LICENSES" "$rp\LICENSES" -Recurse
+Copy-Item "$root\RemotePlus\scripts\install-agent.ps1" "$rp"   # Remote+ setup runs it (elevated) to follow admin prompts
 Copy-Item "$root\RemotePlus\scripts\install-server.ps1", "$root\RemotePlus\README.md" "$rp\Server"
 # Companion: the Production+ module package and the Timer+ page, in <install>\Companion
 $comp = Join-Path $out "Companion"

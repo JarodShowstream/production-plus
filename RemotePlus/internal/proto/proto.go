@@ -48,6 +48,7 @@ var Qualities = []Quality{
 	{Name: "low", MaxW: 960, FPS: 15, Kbps: 1200},
 	{Name: "med", MaxW: 1280, FPS: 20, Kbps: 2500},
 	{Name: "high", MaxW: 1920, FPS: 30, Kbps: 6000},
+	{Name: "max", MaxW: 1920, FPS: 60, Kbps: 10000},
 }
 
 // QualityByName returns the named preset, defaulting to "med".

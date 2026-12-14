@@ -25,8 +25,7 @@ public sealed class MainWindow : Window
         _rate.SelectedIndex = 1;
 
         var root = new StackPanel { Margin = new Thickness(24) };
-        root.Children.Add(new TextBlock { Text = "Cables+", Style = (Style)FindResource("H1") });
-        root.Children.Add(new TextBlock { Text = "VB-Audio CABLE and cables A, B, C and D: one sample rate for all of them, and their names and icons put back when Windows mixes them up.", Style = (Style)FindResource("Hint"), Margin = new Thickness(0, 4, 0, 16) });
+        root.Children.Add(Header());
 
         var rateRow = new StackPanel { Orientation = Orientation.Horizontal };
         rateRow.Children.Add(new TextBlock { Text = "Sample rate", Style = (Style)FindResource("Label") });
@@ -50,6 +49,28 @@ public sealed class MainWindow : Window
         root.Children.Add(_status);
         Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         Loaded += (_, _) => { Refresh(); _rate.SelectionChanged += (_, _) => Refresh(); };
+    }
+
+    /// <summary>The suite's header: logo, name and tagline; theme, settings and the Showstream mark on the right.</summary>
+    FrameworkElement Header()
+    {
+        var h = new DockPanel { Margin = new Thickness(0, 0, 0, 18) };
+        var logo = new Image { Source = new BitmapImage(new Uri("pack://application:,,,/Assets/cablesplus_256.png")), Width = 44, Height = 44, Margin = new Thickness(0, 0, 14, 0) };
+        RenderOptions.SetBitmapScalingMode(logo, BitmapScalingMode.HighQuality);
+        DockPanel.SetDock(logo, Dock.Left); h.Children.Add(logo);
+        var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        right.Children.Add(new Showstream.Theming.SettingsMenu { App = "Cables+", Folder = "CablesPlus" });
+        right.Children.Add(new Showstream.Theming.ThemeToggle());
+        var mark = new System.Windows.Shapes.Rectangle { Width = 59.7, Height = 22, Opacity = 0.55, Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+            OpacityMask = new ImageBrush(new BitmapImage(new Uri("pack://application:,,,/Assets/showstream-white.png"))) { Stretch = Stretch.Uniform } };
+        mark.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Text");
+        right.Children.Add(mark);
+        DockPanel.SetDock(right, Dock.Right); h.Children.Add(right);
+        var title = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        title.Children.Add(new TextBlock { Text = "Cables+", Style = (Style)FindResource("H1"), FontSize = 30 });
+        title.Children.Add(new TextBlock { Text = "One sample rate, the right names and icons for your VB-Audio cables", Foreground = Res("Dim"), FontSize = 12 });
+        h.Children.Add(title);
+        return h;
     }
 
     void Refresh()

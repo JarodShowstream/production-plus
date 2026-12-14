@@ -24,6 +24,8 @@
 
   <ItemGroup>
     <Resource Include="Assets\cablesplus.ico" />
+    <Resource Include="Assets\cablesplus_256.png" />
+    <Resource Include="Assets\showstream-white.png" />
     <!-- the endpoints point at these files, so they stay on disk next to the exe -->
     <None Include="Assets\Pins\*.ico" Link="Pins\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

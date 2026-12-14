@@ -10,8 +10,8 @@
     <SolidColorBrush x:Key="InputBg" Color="{Binding [InputBg], Source={x:Static th:ThemeManager.Live}}"/>
     <SolidColorBrush x:Key="Text" Color="{Binding [Text], Source={x:Static th:ThemeManager.Live}}"/>
     <SolidColorBrush x:Key="Dim" Color="{Binding [Dim], Source={x:Static th:ThemeManager.Live}}"/>
-    <SolidColorBrush x:Key="Accent" Color="#14B4E6"/>
-    <SolidColorBrush x:Key="AccentHi" Color="#4CCBF2"/>
+    <SolidColorBrush x:Key="Accent" Color="#FF4E5B"/>
+    <SolidColorBrush x:Key="AccentHi" Color="#FF7A84"/>
     <SolidColorBrush x:Key="Live" Color="{Binding [Live], Source={x:Static th:ThemeManager.Live}}"/>
     <SolidColorBrush x:Key="Warn" Color="{Binding [Warn], Source={x:Static th:ThemeManager.Live}}"/>
     <SolidColorBrush x:Key="Bad" Color="{Binding [Bad], Source={x:Static th:ThemeManager.Live}}"/>
@@ -105,7 +105,7 @@
     <Style TargetType="Button" x:Key="AccentButton" BasedOn="{StaticResource {x:Type Button}}">
         <Setter Property="Background" Value="{StaticResource Accent}"/>
         <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
-        <Setter Property="Foreground" Value="#0E0E11"/>
+        <Setter Property="Foreground" Value="White"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
