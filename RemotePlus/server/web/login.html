@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0e14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Sign in · Remote+</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="login-page">
+<form id="f" class="login-card" autocomplete="on">
+  <div class="brand big"><img class="mark" src="icon.svg" alt=""><span class="logo">Remote<b>+</b></span><span class="sub">Show Stream</span></div>
+  <div id="pinmode">
+    <label>PIN
+      <input name="pin" class="pin" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="current-password" maxlength="12" autofocus>
+    </label>
+    <label>Your name <span class="muted">(so others see who's connected)</span>
+      <input name="who" autocapitalize="words" autocomplete="nickname" maxlength="24">
+    </label>
+  </div>
+  <div id="usermode" hidden>
+    <label>User
+      <input name="user" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
+    </label>
+    <label>Password
+      <input name="pass" type="password" autocomplete="current-password">
+    </label>
+    <label>2FA code <span class="muted">(if you set one up)</span>
+      <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+    </label>
+  </div>
+  <button class="primary" type="submit">Enter</button>
+  <button id="switch" class="ghost" type="button" hidden>Use a personal account instead</button>
+  <p id="err" class="err" hidden></p>
+</form>
+<script src="common.js"></script>
+<script src="login.js"></script>
+</body>
+</html>

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#14181d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Viewer · Remote+</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="viewer">
+<div class="bar">
+  <a href="/" class="btn icon" title="All machines">‹</a>
+  <div class="title"><span id="mname">…</span><span id="mstate" class="pill">…</span></div>
+  <div class="grow"></div>
+  <span class="brk"></span>
+  <div id="mons" class="seg" title="Display"></div>
+  <select id="quality" title="Quality">
+    <option value="low">Low</option>
+    <option value="med">Med</option>
+    <option value="high">High</option>
+  </select>
+  <select id="audiodev" class="audiodev" title="Sound from this machine" hidden></select>
+  <button id="ctl" class="btn ctl" title="Toggle control">View only</button>
+  <button id="kbd" class="btn icon" title="On-screen keyboard" hidden>⌨</button>
+  <button id="keysbtn" class="btn icon" title="Special keys" hidden>⌥</button>
+  <button id="zoomreset" class="btn icon" title="Reset zoom" hidden>1:1</button>
+  <button id="fs" class="btn icon" title="Full screen">⤢</button>
+  <button id="infobtn" class="btn icon" title="Stats">i</button>
+</div>
+<div id="live" class="livebanner" hidden></div>
+<div id="stage" class="stage">
+  <canvas id="cv" tabindex="0"></canvas>
+  <div id="msg" class="msg"><span>Connecting…</span></div>
+  <div id="viewers" class="overlay viewers" hidden></div>
+  <div id="statsbox" class="overlay statsbox" hidden></div>
+</div>
+<div id="keypanel" class="keypanel" hidden>
+  <button class="btn mod" data-mod="ControlLeft">Ctrl</button>
+  <button class="btn mod" data-mod="AltLeft">Alt</button>
+  <button class="btn mod" data-mod="ShiftLeft">Shift</button>
+  <button class="btn mod" data-mod="MetaLeft">Win</button>
+  <button class="btn" data-code="Escape">Esc</button>
+  <button class="btn" data-code="Tab">Tab</button>
+  <button class="btn" data-code="Enter">Enter</button>
+  <button class="btn" data-code="Backspace">⌫</button>
+  <button class="btn" data-code="Delete">Del</button>
+  <button class="btn" data-code="Space">Space</button>
+  <span class="sep"></span>
+  <button class="btn" data-code="ArrowLeft">←</button>
+  <button class="btn" data-code="ArrowUp">↑</button>
+  <button class="btn" data-code="ArrowDown">↓</button>
+  <button class="btn" data-code="ArrowRight">→</button>
+  <button class="btn" data-code="Home">Home</button>
+  <button class="btn" data-code="End">End</button>
+  <button class="btn" data-code="PageUp">PgUp</button>
+  <button class="btn" data-code="PageDown">PgDn</button>
+  <span class="sep"></span>
+  <button class="btn" data-code="F1">F1</button>
+  <button class="btn" data-code="F2">F2</button>
+  <button class="btn" data-code="F3">F3</button>
+  <button class="btn" data-code="F4">F4</button>
+  <button class="btn" data-code="F5">F5</button>
+  <button class="btn" data-code="F6">F6</button>
+  <button class="btn" data-code="F7">F7</button>
+  <button class="btn" data-code="F8">F8</button>
+  <button class="btn" data-code="F9">F9</button>
+  <button class="btn" data-code="F10">F10</button>
+  <button class="btn" data-code="F11">F11</button>
+  <button class="btn" data-code="F12">F12</button>
+  <button class="btn" data-release="1" title="Release every held key and button">Release all</button>
+</div>
+<input id="kb" class="kbinput" type="text" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Keyboard input">
+<script src="common.js"></script>
+<script src="audio.js"></script>
+<script src="view.js"></script>
+</body>
+</html>

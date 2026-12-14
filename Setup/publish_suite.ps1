@@ -5,12 +5,28 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 $out = Join-Path $root "dist_prod\app"
 Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
-$projects = @("ProductionPlus\ProductionPlus.csproj", "PptNdi\PptNdi.csproj", "CamPlus\CamPlus.csproj", "PromptPlus\PromptPlus.csproj", "TimerPlus\TimerPlus.csproj", "InterpretPlus\InterpretPlus.csproj", "CaptionsPlus\CaptionsPlus.csproj")
+$projects = @("ProductionPlus\ProductionPlus.csproj", "PptNdi\PptNdi.csproj", "CamPlus\CamPlus.csproj", "PromptPlus\PromptPlus.csproj", "TimerPlus\TimerPlus.csproj", "InterpretPlus\InterpretPlus.csproj", "CaptionsPlus\CaptionsPlus.csproj", "CablesPlus\CablesPlus.csproj")
 foreach ($p in $projects) {
     $name = [IO.Path]::GetFileNameWithoutExtension($p)
     dotnet publish "$root\$p" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=none "-p:Version=$Version" "-p:OutDir=$root\build_suite\$name\" -o $out
     if ($LASTEXITCODE) { throw "publish failed: $p" }
 }
+# Remote+ (Go): the agent the Production+ agent keeps running on each PC, plus the shop PC's server in RemotePlus\Server.
+# ffmpeg (screen capture) is too big for git, so it is fetched once into RemotePlus\ffmpeg.
+if (-not (Get-Command go -ErrorAction SilentlyContinue)) { throw "Go is needed to build Remote+ (https://go.dev/dl/)" }
+if (-not (Test-Path "$root\RemotePlus\ffmpeg\ffmpeg.exe")) { & "$root\tools\get-ffmpeg.ps1" }
+$rp = Join-Path $out "RemotePlus"
+$env:GOOS = "windows"; $env:GOARCH = "amd64"; $env:CGO_ENABLED = "0"
+Push-Location "$root\RemotePlus"
+try {
+    go build -trimpath -ldflags "-s -w -H=windowsgui -X main.version=$Version" -o "$rp\RemotePlus.exe" ./agent
+    if ($LASTEXITCODE) { throw "Remote+ agent build failed" }
+    go build -trimpath -ldflags "-s -w -X main.version=$Version" -o "$rp\Server\RemotePlusServer.exe" ./server
+    if ($LASTEXITCODE) { throw "Remote+ server build failed" }
+} finally { Pop-Location }
+Copy-Item "$root\RemotePlus\ffmpeg" "$rp\ffmpeg" -Recurse
+Copy-Item "$root\RemotePlus\LICENSES" "$rp\LICENSES" -Recurse
+Copy-Item "$root\RemotePlus\scripts\install-server.ps1", "$root\RemotePlus\README.md" "$rp\Server"
 # Companion: the Production+ module package and the Timer+ page, in <install>\Companion
 $comp = Join-Path $out "Companion"
 New-Item -ItemType Directory -Force $comp | Out-Null

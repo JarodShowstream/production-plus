@@ -24,7 +24,7 @@ public partial class App : Application
         if (e.Args.Length >= 2 && e.Args[0] == "--showready-dryrun") { System.IO.File.WriteAllText(e.Args[1], ShowReady.DryRun()); Shutdown(0); return; }
         bool agent = e.Args.Contains("--agent"), sentry = e.Args.Contains("--sentry"), local = e.Args.Contains("--local");
         string role = agent ? "Agent" : sentry ? "Sentry" : "Launcher";
-        _mutex = new Mutex(true, @"Local\ProductionPlus." + role, out bool first);
+        _mutex = new Mutex(true, @"Local\ProductionPlus." + role + (local ? ".test" : ""), out bool first);   // --local tests run beside the real copy
         if (!first)
         {
             var h = agent ? IntPtr.Zero : FindWindow(null, sentry ? "Sentry+" : "Production+");
@@ -60,6 +60,7 @@ public partial class App : Application
         DispatcherUnhandledException += (_, x) => { LogError(x.Exception); x.Handled = true; };
         // the tray icon is a convenience: if it can't be made, the agent still runs
         try { MakeTray(); } catch (Exception ex) { LogError(ex); }
+        _ = RemoteControl.Run(local);
         // never sit there doing nothing (e.g. the port is still taken by the copy an update is closing): keep trying
         string last = "";
         while (true)
@@ -73,7 +74,7 @@ public partial class App : Application
                 if (why != last)
                 {
                     last = why; LogError(ex);
-                    if (_tray != null) { _tray.Text = "Production+ agent: not working, retrying"; _tray.ShowBalloonTip(8000, "Production+ agent", $"Sentry+ can't see this PC yet: {why}", System.Windows.Forms.ToolTipIcon.Warning); }
+                    if (_tray != null) { _tray.Text = "Production+ agent: not working, retrying"; if (!local) _tray.ShowBalloonTip(8000, "Production+ agent", $"Sentry+ can't see this PC yet: {why}", System.Windows.Forms.ToolTipIcon.Warning); }
                 }
             }
             await Task.Delay(TimeSpan.FromSeconds(30));
@@ -95,6 +96,21 @@ public partial class App : Application
         start.DropDownOpening += (_, _) => { int i = 0; foreach (var a in Suite.Apps.Where(a => System.IO.File.Exists(a.Path))) { using var p = a.Running(); start.DropDownItems[i++].Enabled = p == null; } };
         if (start.DropDownItems.Count > 0) menu.Items.Add(start);
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+        menu.Items.Add("Remote+ setup…", null, (_, _) => RemoteSetupWindow.ShowOrFocus());
+        // the secret spot: only shown when the menu is opened with Shift held
+        var remote = new System.Windows.Forms.ToolStripMenuItem();
+        remote.Click += (_, _) =>
+        {
+            bool off = !RemoteControl.Load().Off;
+            try { RemoteControl.SetOff(off); } catch (Exception ex) { LogError(ex); return; }
+            _tray?.ShowBalloonTip(5000, "Production+ agent", off ? "Remote+ is off on this PC. Anyone connected was dropped." : "Remote+ is on again on this PC.", System.Windows.Forms.ToolTipIcon.Info);
+        };
+        menu.Items.Add(remote);
+        menu.Opening += (_, _) =>
+        {
+            remote.Visible = (System.Windows.Forms.Control.ModifierKeys & System.Windows.Forms.Keys.Shift) != 0;
+            remote.Text = RemoteControl.Load().Off ? "Turn Remote+ back on" : "Turn off Remote+ on this PC";
+        };
         menu.Items.Add("Exit agent (Sentry+ can't see this PC)", null, (_, _) => Shutdown());
         tray.ContextMenuStrip = menu;
         tray.DoubleClick += (_, _) => Open("--sentry");

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0e14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Machines · Remote+</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img class="mark" src="icon.svg" alt=""><span class="logo">Remote<b>+</b></span><span class="sub hide-sm">Show Stream</span></div>
+  <div class="summary" id="summary"></div>
+  <div class="grow"></div>
+  <button id="logout" class="ghost">Sign out</button>
+</header>
+<main>
+  <div class="toolbar">
+    <input id="q" type="search" placeholder="Filter by machine or show…" autocomplete="off">
+    <label class="chk"><input type="checkbox" id="hideOff"> Hide offline</label>
+  </div>
+  <div id="grid" class="grid"><div class="empty">Loading…</div></div>
+</main>
+<script src="common.js"></script>
+<script src="dash.js"></script>
+</body>
+</html>
