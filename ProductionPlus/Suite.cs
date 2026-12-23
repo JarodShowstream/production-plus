@@ -6,9 +6,11 @@ namespace ProductionPlus;
 
 /// <summary>One app of the suite. The launcher cards, the agent and Sentry+ all use this list.</summary>
 public sealed record AppInfo(string Id, string Name, string Exe, string Logo, string Accent, string Tagline, string Detail,
-    string SettingsFolder, int RemotePort = 0, bool Wip = false)
+    string SettingsFolder, int RemotePort = 0, bool Wip = false, bool Optional = false)
 {
-    public string Path => System.IO.Path.Combine(AppContext.BaseDirectory, Exe);
+    /// <summary>Optional apps (for other software) aren't in the install: the launcher downloads them into their own folder,
+    /// which a Production+ update leaves alone (it clears the install folder).</summary>
+    public string Path => Optional ? System.IO.Path.Combine(Suite.AppsDir, Id, Exe) : System.IO.Path.Combine(AppContext.BaseDirectory, Exe);
 
     /// <summary>The port of the app's web remote (0 = it has none); follows a port changed in the app's own settings.</summary>
     public int CurrentPort()
@@ -53,7 +55,18 @@ public static class Suite
             "Live EN/FR interpreter channels for Zoom: passthrough plus spoken translation, transcript and solo bus.", "InterpretPlus", Wip: true),
         new("captions", "Captions+", "CaptionsPlus.exe", "captionsplus_256.png", "#14B4E6", "Live captions over NDI",
             "Automatic, confirmed-word captions from your mixer: speaker names and colours, roll-up or pop-on, transparent feed.", "CaptionsPlus"),
+        // ---- apps for other software: installed from the launcher by the PCs that need them
+        new("cables", "Cables+", "CablesPlus.exe", "cablesplus_256.png", "#FF4E5B", "For VB-Audio virtual cables",
+            "One sample rate for every cable, the right names and icons, and repairs when Windows mixes them up.", "CablesPlus", Optional: true),
+        new("amaran", "Amaran+", "AmaranPlus.exe", "amaranplus_256.png", "#FFC94D", "For amaran lights",
+            "Groups, blended presets and a master for amaran lights, from any browser or Companion. Uses the free amaran desktop app.", "AmaranPlus", 9095, Optional: true),
+        new("ptz", "PTZ+", "PtzPlus.exe", "ptzplus_256.png", "#4FC3F7", "For PTZ cameras",
+            "Match the colour of Canon, Fomako and BirdDog PTZ cameras to a reference camera, using their NDI pictures.", "PtzPlus", 9096, Optional: true),
     };
+
+    /// <summary>Where optional apps are installed (per user, outside the install folder).</summary>
+    public static string AppsDir => System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        Environment.GetCommandLineArgs().Contains("--local") ? "ProductionPlus-test" : "ProductionPlus", "Apps");
 
     public static string DataDir
     {

@@ -2,11 +2,12 @@
 // Button presets for the Production+ module (drag them onto any page in Companion).
 // Exported as (colours, connection label, custom timers) -> array, so variables point at this connection.
 
-module.exports = function presets(C, label, custom = []) {
+module.exports = function presets(C, label, custom = [], amaran = null) {
 	const L = label || 'prodplus'
 	const v = (name) => `$(${L}:${name})`
 	const list = []
 	let n = 0
+	const acts = (list) => list.map(([actionId, options]) => ({ actionId, options: options || {} }))
 	const btn = (category, name, text, down, extra = {}) => {
 		list.push({
 			id: `p${n++}`,
@@ -14,7 +15,9 @@ module.exports = function presets(C, label, custom = []) {
 			category,
 			name,
 			style: { text, size: extra.size || 'auto', color: extra.color ?? C.white, bgcolor: extra.bgcolor ?? C.black },
-			steps: [{ down: down.map(([actionId, options]) => ({ actionId, options: options || {} })), up: [] }],
+			// extra.rotate = [left, right]: a Stream Deck+ dial (turning runs those actions, pressing runs down)
+			...(extra.rotate ? { options: { rotaryActions: true } } : {}),
+			steps: [{ down: acts(down), up: [], ...(extra.rotate ? { rotate_left: acts(extra.rotate[0]), rotate_right: acts(extra.rotate[1]) } : {}) }],
 			feedbacks: (extra.feedbacks || []).map(([feedbackId, options, style]) => ({ feedbackId, options: options || {}, ...(style ? { style } : {}) })),
 		})
 	}
@@ -85,6 +88,38 @@ module.exports = function presets(C, label, custom = []) {
 	btn(pr, 'Next section', 'Next\\nsection', [['prompt_section', { dir: '1' }]])
 	btn(pr, 'Previous section', 'Prev\\nsection', [['prompt_section', { dir: '-1' }]])
 	btn(pr, 'Back to top', 'Top', [['prompt_top']])
+
+	// ---- Amaran+: master, every preset, then each group and light (rebuilt when Amaran+'s lists change)
+	if (amaran) {
+		const am = 'Amaran+ master'
+		const amber = rgbNum(255, 201, 77)
+		for (const lvl of [100, 75, 50, 25, 0]) btn(am, `Master ${lvl}%`, `Master\n${lvl}%`, [['amaran_master', { value: String(lvl), fade: '1' }]])
+		btn(am, 'Master +10', 'Master\n+10', [['amaran_nudge_master', { delta: '10' }]])
+		btn(am, 'Master -10', 'Master\n-10', [['amaran_nudge_master', { delta: '-10' }]])
+		btn(am, 'Fade in (3 s)', 'Fade\nin', [['amaran_master', { value: '100', fade: '3' }]])
+		btn(am, 'Fade out (3 s)', 'Fade\nout', [['amaran_master', { value: '0', fade: '3' }]])
+		btn(am, 'Blackout (toggle)', 'BLACK\nOUT', [['amaran_blackout', { on: 'toggle', fade: '' }]], { feedbacks: [['amaran_blackout', {}, { bgcolor: C.brightRed, color: C.white }]] })
+		btn(am, 'Master dial (turn: ±5, press: blackout)', `Master\n${v('amaran_master')}%`, [['amaran_blackout', { on: 'toggle', fade: '' }]],
+			{ rotate: [[['amaran_nudge_master', { delta: '-5' }]], [['amaran_nudge_master', { delta: '5' }]]], feedbacks: [['amaran_blackout', {}, { bgcolor: C.brightRed, color: C.white }]] })
+		btn(am, 'Master level', `Master\n${v('amaran_master')}%`, [])
+		for (const p of amaran.presets)
+			btn('Amaran+ presets', p.name, p.name, [['amaran_recall', { preset: p.id, fade: '' }]], { feedbacks: [['amaran_preset', { preset: p.id }, { bgcolor: amber, color: C.black }]] })
+		const units = [...amaran.groups.map((g) => ({ id: g.id, name: g.name, target: `group:${g.id}`, cat: `Amaran+ group: ${g.name}` })),
+			...amaran.lights.filter((l) => l.enabled).map((l) => ({ id: l.id, name: l.name, target: `light:${l.id}`, cat: `Amaran+ light: ${l.name}`, daylight: l.cctMin === l.cctMax }))]
+		for (const u of units) {
+			const key = String(u.id).replace(/[^A-Za-z0-9_-]/g, '_')
+			const live = `$(${L}:amaran_${key}_name)\n$(${L}:amaran_${key}_level)%`
+			const on = [['amaran_on', { target: u.target }, { bgcolor: amber, color: C.black }]]
+			btn(u.cat, 'Name and level (press: full)', live, [['amaran_level', { target: u.target, value: '100', fade: '1' }]], { feedbacks: on })
+			btn(u.cat, 'Full', `${u.name}\nFull`, [['amaran_level', { target: u.target, value: '100', fade: '1' }]], { feedbacks: on })
+			btn(u.cat, 'Off', `${u.name}\nOff`, [['amaran_level', { target: u.target, value: '0', fade: '1' }]])
+			btn(u.cat, '+10', `${u.name}\n+10`, [['amaran_nudge_level', { target: u.target, delta: '10', fade: '' }]])
+			btn(u.cat, '-10', `${u.name}\n-10`, [['amaran_nudge_level', { target: u.target, delta: '-10', fade: '' }]])
+			if (!u.daylight) for (const k of [3200, 4300, 5600]) btn(u.cat, `${k}K`, `${u.name}\n${k}K`, [['amaran_cct', { target: u.target, value: String(k), fade: '1' }]])
+			btn(u.cat, 'Level dial (turn: ±5, press: full)', live, [['amaran_level', { target: u.target, value: '100', fade: '1' }]],
+				{ rotate: [[['amaran_nudge_level', { target: u.target, delta: '-5', fade: '' }]], [['amaran_nudge_level', { target: u.target, delta: '5', fade: '' }]]], feedbacks: on })
+		}
+	}
 
 	// ---- Sentry+ recorder (status only: these buttons press nothing)
 	const rec = 'Sentry+ recorder'

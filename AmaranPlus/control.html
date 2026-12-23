@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Amaran+</title>
+<style>
+:root{--bg:#0E0E11;--card:#17171C;--deep:#111115;--line:#2A2A33;--text:#EDEDF2;--dim:#8B8B99;--acc:#FFC94D;--live:#2BD67B;--warn:#FF5A5A}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px "Segoe UI",system-ui,sans-serif}
+header{display:flex;align-items:center;gap:14px;padding:16px 22px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
+h1{font:600 24px Bahnschrift,"Segoe UI",sans-serif;margin:0}h1 b{color:var(--acc)}
+h2{font:600 17px Bahnschrift,"Segoe UI",sans-serif;margin:0 0 12px;display:flex;align-items:center;gap:10px}
+.pill{padding:4px 11px;border-radius:99px;font-size:13px;background:#3A1A1A;color:#FF9A9A}.pill.on{background:#123222;color:#7CF0AE}
+main{display:grid;grid-template-columns:300px 1fr;gap:16px;padding:16px 22px;max-width:1400px}
+@media(max-width:820px){main{grid-template-columns:1fr}}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+button{background:transparent;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 12px;font:inherit;cursor:pointer}
+button:hover{border-color:var(--acc)}button.acc{background:var(--acc);color:#111;border-color:var(--acc);font-weight:600}
+button.small{padding:3px 8px;font-size:13px}button.danger:hover{border-color:var(--warn);color:var(--warn)}
+input,select{background:var(--deep);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit}
+input[type=range]{width:100%;padding:0;accent-color:var(--acc);background:none;border:0}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.grow{flex:1}.dim{color:var(--dim);font-size:13px}
+.ctl{display:grid;grid-template-columns:110px 1fr 64px;gap:4px 10px;align-items:center}
+.unit{background:var(--deep);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px}
+.unit .name{font-weight:600}.cct{accent-color:#FFB46B}
+.master{display:flex;flex-direction:column;align-items:center;gap:12px}
+#master{writing-mode:vertical-lr;direction:rtl;width:56px;height:300px}
+.big{font:600 40px Bahnschrift,sans-serif}
+.presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.preset{border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--deep)}
+.preset.active{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+.preset .go{width:100%;font-weight:600;margin-bottom:6px}.preset.active .go{background:var(--acc);color:#111}
+.blackout.on{background:var(--warn);border-color:var(--warn);color:#fff;font-weight:700}
+.members label{display:inline-flex;gap:5px;align-items:center;margin:3px 10px 3px 0;font-size:14px}
+.off{opacity:.45}
+</style></head><body>
+<header><h1>Amaran<b>+</b></h1><span id="conn" class="pill">Connecting…</span><span class="grow"></span><span class="dim" id="hint"></span></header>
+<main>
+ <div>
+  <section class="master"><h2>Master</h2>
+   <div class="big" id="mval">100</div>
+   <input type="range" min="0" max="100" step="1" id="master" aria-label="Master level">
+   <div class="row"><button onclick="cmd({cmd:'setMaster',value:100,fade:fade()})">Fade in</button><button onclick="cmd({cmd:'setMaster',value:0,fade:fade()})">Fade out</button></div>
+   <button id="bo" class="blackout" style="width:100%;padding:12px" onclick="cmd({cmd:'blackout',mode:'toggle',fade:fade()})">Blackout</button>
+   <label class="dim">Fade time <input id="fade" type="number" min="0" step="0.5" value="2" style="width:70px"> s</label>
+  </section>
+  <section><h2>Settings</h2>
+   <div class="ctl" style="grid-template-columns:auto 1fr">
+    <span class="dim">amaran app</span><input id="s_url" placeholder="ws://127.0.0.1:60124">
+    <span class="dim">Send gap (ms)</span><input id="s_gap" type="number" min="5" max="1000">
+    <span class="dim">Default blend (s)</span><input id="s_blend" type="number" min="0" step="0.5">
+    <span class="dim">Sleep at zero</span><input id="s_sleep" type="checkbox" style="justify-self:start">
+   </div>
+   <div class="row" style="margin-top:10px"><button onclick="saveSettings()">Save settings</button><button onclick="cmd({cmd:'refreshDevices'})">Refresh lights</button></div>
+   <p class="dim">Leave the address as it is: if nothing answers there, Amaran+ finds the port the amaran app is using.</p>
+  </section>
+ </div>
+ <div>
+  <section><h2>Presets <span class="grow"></span>
+    <select id="saveFrom"></select><button class="acc small" onclick="savePreset()">Save current look</button></h2>
+   <div class="presets" id="presets"></div><p class="dim" id="noPresets">No presets yet. Set the lights, then save the look.</p></section>
+  <section><h2>Groups <span class="grow"></span><button class="small" onclick="newGroup()">New group</button></h2><div id="groups"></div></section>
+  <section><h2>Lights</h2><div id="lights"></div>
+   <div id="foundBox"><h2 style="margin-top:14px">In the amaran app, not added</h2><div id="found"></div></div>
+   <p class="dim">Pair new lights in the amaran desktop app (leave it running), then press Refresh lights.</p></section>
+ </div>
+</main>
+<script>
+let S=null,ws=null,editing=new Set(),editGroup=null;
+const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fade=()=>Math.max(0,parseFloat($('fade').value)||0);
+function connect(){ws=new WebSocket(`ws://${location.host}/ws`);ws.onmessage=e=>{S=JSON.parse(e.data);draw()};ws.onclose=()=>{$('conn').textContent='Amaran+ closed';$('conn').className='pill';setTimeout(connect,2000)}}
+function cmd(c){if(ws&&ws.readyState==1)ws.send(JSON.stringify(c));else fetch('/api/cmd',{method:'POST',body:JSON.stringify(c)})}
+// sliders: send while dragging (the app keeps only the newest value), and don't redraw a slider under the finger
+const last={};function slide(key,c){const now=Date.now();if(now-(last[key]||0)<30)return;last[key]=now;cmd(c)}
+function bindSlider(el,key,make){el.onpointerdown=()=>editing.add(key);el.onpointerup=el.onblur=()=>{editing.delete(key);cmd(make(+el.value))};el.oninput=()=>slide(key,make(+el.value))}
+const m=$('master');bindSlider(m,'master',v=>({cmd:'setMaster',value:v}));
+function ctl(key,target,level,cct,min,max){
+  const daylight=min==max;
+  return `<div class="ctl"><span class="dim">Level</span><input type="range" min="0" max="100" value="${level}" data-k="${key}:l" data-t="${esc(target)}"><span>${Math.round(level)}%</span>`+
+   (daylight?'':`<span class="dim">Colour temp</span><input class="cct" type="range" min="${min}" max="${max}" step="50" value="${cct}" data-k="${key}:c" data-t="${esc(target)}"><span>${Math.round(cct)}K</span>`)+`</div>`}
+function wire(root){root.querySelectorAll('input[type=range][data-k]').forEach(el=>{const lvl=el.dataset.k.endsWith(':l');bindSlider(el,el.dataset.k,v=>({cmd:lvl?'setLevel':'setCct',target:el.dataset.t,value:v}))})}
+function draw(){
+  if(!S)return;
+  $('conn').textContent=S.connected?'amaran app connected':'amaran app not found';$('conn').className='pill'+(S.connected?' on':'');
+  $('hint').textContent=S.connected?'':'Start the amaran desktop app and leave it running.';
+  if(!editing.has('master'))m.value=S.master;$('mval').textContent=Math.round(S.master);
+  $('bo').classList.toggle('on',S.blackout);$('bo').textContent=S.blackout?'Blackout ON':'Blackout';
+  if(!(document.activeElement?.id||'').startsWith('s_')){$('s_url').value=S.settings.amaranUrl;$('s_gap').value=S.settings.gapMs;$('s_blend').value=S.settings.defaultBlend;$('s_sleep').checked=S.settings.sleepAtZero}
+  if([...editing].some(k=>k!='master'))return;   // holding a light or group slider: leave the lists alone
+  if(document.activeElement&&document.activeElement.closest('#groups,#lights,#presets')&&document.activeElement.tagName=='INPUT'&&document.activeElement.type!='range')return;
+  const on=S.lights.filter(l=>l.enabled);
+  const sel=$('saveFrom').value;$('saveFrom').innerHTML='<option value="all">from all lights</option>'+S.groups.map(g=>`<option value="group:${esc(g.id)}">from ${esc(g.name)}</option>`).join('');$('saveFrom').value=sel||'all';
+  $('noPresets').style.display=S.presets.length?'none':'';
+  $('presets').innerHTML=S.presets.map(p=>`<div class="preset${p.active?' active':''}"><button class="go" onclick="cmd({cmd:'recallPreset',id:'${p.id}'})">${esc(p.name)}</button>
+    <div class="row dim"><label>Blend <input type="number" min="0" step="0.5" style="width:58px" value="${p.blend??''}" placeholder="${S.settings.defaultBlend}" onchange="cmd({cmd:'presetBlend',id:'${p.id}',value:this.value===''?-1:+this.value})">s</label></div>
+    <div class="row" style="margin-top:6px"><button class="small" title="Save the lights' current look into this preset" onclick="cmd({cmd:'updatePreset',id:'${p.id}'})">Update</button><button class="small" onclick="ren('renamePreset','${p.id}','${esc(p.name)}')">Rename</button><button class="small danger" onclick="if(confirm('Delete this preset?'))cmd({cmd:'deletePreset',id:'${p.id}'})">Delete</button></div></div>`).join('');
+  $('groups').innerHTML=S.groups.map(g=>{const ls=on.filter(l=>g.ids.includes(l.id));const mn=Math.min(...ls.map(l=>l.cctMin)),mx=Math.max(...ls.map(l=>l.cctMax));
+    return `<div class="unit"><div class="row"><span class="name grow">${esc(g.name)}</span><span class="dim">${ls.length} light${ls.length==1?'':'s'}</span>
+      <button class="small" onclick="cmd({cmd:'setLevel',target:'group:${g.id}',value:100,fade:fade()})">Full</button><button class="small" onclick="cmd({cmd:'setLevel',target:'group:${g.id}',value:0,fade:fade()})">Off</button>
+      <button class="small" onclick="editGroup=editGroup=='${g.id}'?null:'${g.id}';draw()">Edit</button></div>`+
+      (ls.length?ctl('g'+g.id,'group:'+g.id,g.look.level,g.look.cct,mn,mx):'<p class="dim">No lights in this group yet: press Edit.</p>')+
+      (editGroup==g.id?`<div class="members" style="margin-top:8px">${on.map(l=>`<label><input type="checkbox" ${g.ids.includes(l.id)?'checked':''} onchange="member('${g.id}','${l.id}',this.checked)">${esc(l.name)}</label>`).join('')}
+        <div class="row" style="margin-top:8px"><button class="small" onclick="ren('updateGroup','${g.id}','${esc(g.name)}')">Rename</button><button class="small danger" onclick="if(confirm('Delete this group? The lights stay.'))cmd({cmd:'deleteGroup',id:'${g.id}'})">Delete group</button></div></div>`:'')+`</div>`}).join('')||'<p class="dim">Groups let one slider move several lights. Groups live in Amaran+ only, never in the amaran app.</p>';
+  $('lights').innerHTML=on.map(l=>`<div class="unit${l.present?'':' off'}"><div class="row"><span class="name grow">${esc(l.name)}${l.present?'':' <span class="dim">(not in the amaran app right now)</span>'}</span>
+     <button class="small" onclick="cmd({cmd:'identify',id:'${l.id}'})">Identify</button><button class="small" onclick="ren('renameLight','${l.id}','${esc(l.name)}')">Rename</button><button class="small" onclick="cmd({cmd:'setLightEnabled',id:'${l.id}',on:false})">Hide</button></div>${ctl('l'+l.id,'light:'+l.id,l.level,l.cct,l.cctMin,l.cctMax)}</div>`).join('')||'<p class="dim">No lights added yet.</p>';
+  const found=S.lights.filter(l=>!l.enabled);$('foundBox').style.display=found.length?'':'none';
+  $('found').innerHTML=found.map(l=>`<div class="row" style="margin-bottom:6px"><span class="grow">${esc(l.name)} <span class="dim">${esc(l.id)}</span></span><button class="small acc" onclick="cmd({cmd:'setLightEnabled',id:'${l.id}',on:true})">Add</button></div>`).join('');
+  wire($('groups'));wire($('lights'));
+}
+function ren(c,id,cur){const n=prompt('Name',cur);if(n&&n.trim())cmd({cmd:c,id,name:n.trim()})}
+function member(gid,lid,on){const g=S.groups.find(x=>x.id==gid);const ids=new Set(g.ids);on?ids.add(lid):ids.delete(lid);cmd({cmd:'updateGroup',id:gid,ids:[...ids]})}
+function newGroup(){const n=prompt('Group name');if(n&&n.trim()){cmd({cmd:'createGroup',name:n.trim(),ids:[]})}}
+function savePreset(){const n=prompt('Preset name');if(n&&n.trim())cmd({cmd:'savePreset',name:n.trim(),target:$('saveFrom').value})}
+function saveSettings(){cmd({cmd:'settings',amaranUrl:$('s_url').value,gapMs:+$('s_gap').value,defaultBlend:+$('s_blend').value,sleepAtZero:$('s_sleep').checked});document.activeElement.blur()}
+document.addEventListener('pointerup',()=>{if(editing.size){editing.clear();setTimeout(draw,50)}});
+connect();
+</script></body></html>

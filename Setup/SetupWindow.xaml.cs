@@ -32,6 +32,8 @@ namespace PptSetup
         static readonly string[] LegacyKeys = (Meta("SetupLegacy") ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
         static string StartDir => string.IsNullOrEmpty(StartFolder) ? null : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), StartFolder);
         static string[] AllProcs => ProcNames.Length > 0 ? ProcNames : new[] { ProcName };
+        // apps installed later from the launcher (outside the install folder), relative to %LOCALAPPDATA%; the uninstaller removes them too
+        static readonly string AppsDir = Meta("SetupAppsDir");
         bool _noClose, _removeOldArg;
 
         // the suite's background agent for Sentry+: "ProductionPlus.exe --agent"
@@ -357,6 +359,7 @@ namespace PptSetup
             if (Shortcuts.Length > 0 && StartDir != null)
             {
                 Directory.CreateDirectory(StartDir);
+                foreach (var old in Directory.GetFiles(StartDir, "*.lnk")) TryDelete(old);   // e.g. an app that moved out of the install
                 foreach (var s in Shortcuts) MakeShortcut(Path.Combine(StartDir, s.Name + ".lnk"), Path.Combine(dir, s.Exe), dir, s.Desc, s.Args, s.Icon);
             }
             else MakeShortcut(StartMenuLnk, exe, dir, Tagline);
@@ -418,6 +421,13 @@ namespace PptSetup
             {
                 if (!string.Equals(Path.GetFullPath(files[i]), self, StringComparison.OrdinalIgnoreCase)) TryDelete(files[i]);
                 if (i % 10 == 0) Report(0.2 + 0.7 * i / files.Length, Path.GetFileName(files[i]));
+            }
+
+            if (!string.IsNullOrEmpty(AppsDir))
+            {
+                var apps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppsDir);
+                Report(0.92, "Removing the apps installed from the launcher…");
+                try { if (Directory.Exists(apps)) Directory.Delete(apps, true); } catch { }
             }
 
             Report(0.95, "Removing the Apps & features entry…");

@@ -37,16 +37,24 @@ public static class Updater
     }
 
     /// <summary>The latest published release, or null if GitHub can't be reached or has no installer.</summary>
-    public static async Task<Release?> Latest()
+    public static Task<Release?> Latest() => Find("latest", AssetName);
+
+    /// <summary>A file of the release that matches this version (e.g. an optional app's zip), or null if that release doesn't have it.</summary>
+    public static Task<Release?> ThisVersion(string asset) => Find("tags/v" + Current.ToString(3), asset);
+
+    static async Task<Release?> Find(string which, string asset)
     {
         using var http = Http();
-        using var doc = JsonDocument.Parse(await http.GetStringAsync($"https://api.github.com/repos/{Repo}/releases/latest"));
+        using var resp = await http.GetAsync($"https://api.github.com/repos/{Repo}/releases/{which}");
+        if (resp.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
+        resp.EnsureSuccessStatusCode();
+        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
         var r = doc.RootElement;
         string tag = r.GetProperty("tag_name").GetString() ?? "";
         if (!Version.TryParse(tag.TrimStart('v', 'V'), out var ver)) return null;
         foreach (var a in r.GetProperty("assets").EnumerateArray())
         {
-            if (!string.Equals(a.GetProperty("name").GetString(), AssetName, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!string.Equals(a.GetProperty("name").GetString(), asset, StringComparison.OrdinalIgnoreCase)) continue;
             string? sha = a.TryGetProperty("digest", out var d) && d.ValueKind == JsonValueKind.String && d.GetString()!.StartsWith("sha256:")
                 ? d.GetString()!["sha256:".Length..] : null;
             return new Release(ver, tag, a.GetProperty("browser_download_url").GetString()!, a.GetProperty("size").GetInt64(), sha, r.GetProperty("html_url").GetString() ?? "");
@@ -72,11 +80,11 @@ public static class Updater
     static Version Normal(Version v) => new(v.Major, v.Minor, Math.Max(0, v.Build));
 
     /// <summary>Download the installer to a temp folder and verify it. Returns the file path.</summary>
-    public static async Task<string> Download(Release r, IProgress<double> progress, CancellationToken ct = default)
+    public static async Task<string> Download(Release r, IProgress<double> progress, CancellationToken ct = default, string? name = null)
     {
         var dir = Path.Combine(Path.GetTempPath(), "ProductionPlusUpdate");
         Directory.CreateDirectory(dir);
-        var file = Path.Combine(dir, $"Production-Plus-Setup-{r.Tag}.exe");
+        var file = Path.Combine(dir, name ?? $"Production-Plus-Setup-{r.Tag}.exe");
         using var http = Http();
         using (var resp = await http.GetAsync(r.Url, HttpCompletionOption.ResponseHeadersRead, ct))
         {

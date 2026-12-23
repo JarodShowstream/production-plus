@@ -67,7 +67,8 @@ public partial class MainWindow
     {
         if (!_tabsHooked) HookTabs();
         var open = new List<(string id, string name, string accent, IntPtr h)>();
-        foreach (var a in Suite.Apps)
+        // Cables+ runs as admin, and Windows won't let Production+ move an admin app's window
+        foreach (var a in Suite.Apps.Where(a => a.Id != "cables"))
         {
             using var p = a.Running();
             if (p != null && p.MainWindowHandle != IntPtr.Zero) open.Add((a.Id, a.Name, a.Accent, p.MainWindowHandle));
@@ -150,7 +151,7 @@ public partial class MainWindow
             t.Look.ToolTip = Docked(t) ? $"Right-click to undock {t.Name} into its own window" : null;
         }
         bool app = _sel != "home" && _tabs.ContainsKey(_sel);
-        Rack.Visibility = app ? Visibility.Collapsed : Visibility.Visible;
+        Racks.Visibility = app ? Visibility.Collapsed : Visibility.Visible;
         Host.Visibility = app ? Visibility.Visible : Visibility.Collapsed;
         if (app) HostText.Text = Docked(_tabs[_sel]) ? $"{_tabs[_sel].Name} shows here." : $"{_tabs[_sel].Name} is undocked, in its own window.";
         HostBring.Content = app && !Docked(_tabs[_sel]) ? "Dock it here" : "Bring it back here";
@@ -179,7 +180,7 @@ public partial class MainWindow
         try
         {
             var tl = Host.PointToScreen(new Point(0, 0)); var br = Host.PointToScreen(new Point(ActualWidth > 0 ? Host.ActualWidth : 0, Host.ActualHeight));
-            if (Host.ActualWidth < 50 && Rack.ActualWidth > 50) { tl = Rack.PointToScreen(new Point(0, 0)); br = Rack.PointToScreen(new Point(Rack.ActualWidth, Rack.ActualHeight)); }
+            if (Host.ActualWidth < 50 && Racks.ActualWidth > 50) { tl = Racks.PointToScreen(new Point(0, 0)); br = Racks.PointToScreen(new Point(Racks.ActualWidth, Racks.ActualHeight)); }
             area = new RECT { L = (int)tl.X, T = (int)tl.Y, R = (int)br.X, B = (int)br.Y };
         }
         catch (InvalidOperationException) { return; }       // not on screen yet

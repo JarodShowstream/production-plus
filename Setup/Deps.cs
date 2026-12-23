@@ -166,21 +166,23 @@ namespace PptSetup
         }
 
         /// <summary>
-        /// Lets other PCs on the same network reach the agent and the web remotes (9089 agent, 9090 PPT+, 9091 Prompt+, 9093 Timer+)
-        /// and the agent's "I'm here" message (UDP 9088). Local network only, never the internet.
+        /// Lets other PCs on the same network reach the agent and the web remotes (9089 agent, 9090 PPT+, 9091 Prompt+, 9093 Timer+),
+        /// the apps installed from the launcher (9095 Amaran+, 9096 PTZ+) and the agent's "I'm here" message (UDP 9088). Local network only, never the internet.
+        /// The apps rule is its own, so PCs installed before it existed get it on their next update.
         /// </summary>
         public static class Firewall
         {
-            const string Tcp = "Production+ remotes", Udp = "Production+ discovery";
+            const string Tcp = "Production+ remotes", Udp = "Production+ discovery", Apps = "Production+ apps";
 
-            public static bool Present() => Netsh($"show rule name=\"{Tcp}\"") && Netsh($"show rule name=\"{Udp}\"");
+            public static bool Present() => Netsh($"show rule name=\"{Tcp}\"") && Netsh($"show rule name=\"{Udp}\"") && Netsh($"show rule name=\"{Apps}\"");
 
             /// <summary>Needs admin.</summary>
             public static bool Set(bool on)
             {
-                Netsh($"delete rule name=\"{Tcp}\""); Netsh($"delete rule name=\"{Udp}\"");      // no duplicates
+                Netsh($"delete rule name=\"{Tcp}\""); Netsh($"delete rule name=\"{Udp}\""); Netsh($"delete rule name=\"{Apps}\"");      // no duplicates
                 return !on || (Netsh($"add rule name=\"{Tcp}\" dir=in action=allow protocol=TCP localport=9089,9090,9091,9093 remoteip=localsubnet profile=any")
-                            && Netsh($"add rule name=\"{Udp}\" dir=in action=allow protocol=UDP localport=9088 remoteip=localsubnet profile=any"));
+                            && Netsh($"add rule name=\"{Udp}\" dir=in action=allow protocol=UDP localport=9088 remoteip=localsubnet profile=any")
+                            && Netsh($"add rule name=\"{Apps}\" dir=in action=allow protocol=TCP localport=9095,9096 remoteip=localsubnet profile=any"));
             }
 
             /// <summary>Uninstall: one admin prompt to take the rules away again. Declining just leaves them.</summary>

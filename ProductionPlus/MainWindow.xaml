@@ -33,8 +33,17 @@
         <!-- tabs: All apps, then one per open app (MainWindow.Tabs.cs) -->
         <WrapPanel x:Name="Tabs" Grid.Row="1" Margin="22,0,22,6"/>
 
-        <!-- one rack row per app -->
-        <UniformGrid x:Name="Rack" Grid.Row="2" Columns="1"/>
+        <!-- one rack row per app; apps for other software (not in the install) in their own area below -->
+        <DockPanel x:Name="Racks" Grid.Row="2">
+            <StackPanel x:Name="AppsArea" DockPanel.Dock="Bottom">
+                <DockPanel Margin="28,12,28,6">
+                    <TextBlock Text="Apps for other software" FontFamily="Bahnschrift" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Bottom"/>
+                    <TextBlock Text="Not part of the main install: install the ones this PC uses." Foreground="{StaticResource Dim}" FontSize="13.5" Margin="14,0,0,2" VerticalAlignment="Bottom"/>
+                </DockPanel>
+                <StackPanel x:Name="Rack2"/>
+            </StackPanel>
+            <UniformGrid x:Name="Rack" Columns="1"/>
+        </DockPanel>
 
         <!-- where a docked app's own window sits; this shows only if the window is moved away -->
         <Border x:Name="Host" Grid.Row="2" Visibility="Collapsed" Background="{StaticResource Deep}">

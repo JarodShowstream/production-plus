@@ -5,11 +5,19 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
 $out = Join-Path $root "dist_prod\app"
 Remove-Item $out -Recurse -Force -ErrorAction SilentlyContinue
-$projects = @("ProductionPlus\ProductionPlus.csproj", "PptNdi\PptNdi.csproj", "CamPlus\CamPlus.csproj", "PromptPlus\PromptPlus.csproj", "TimerPlus\TimerPlus.csproj", "InterpretPlus\InterpretPlus.csproj", "CaptionsPlus\CaptionsPlus.csproj", "CablesPlus\CablesPlus.csproj")
+$projects = @("ProductionPlus\ProductionPlus.csproj", "PptNdi\PptNdi.csproj", "CamPlus\CamPlus.csproj", "PromptPlus\PromptPlus.csproj", "TimerPlus\TimerPlus.csproj", "InterpretPlus\InterpretPlus.csproj", "CaptionsPlus\CaptionsPlus.csproj")
 foreach ($p in $projects) {
     $name = [IO.Path]::GetFileNameWithoutExtension($p)
     dotnet publish "$root\$p" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=none "-p:Version=$Version" "-p:OutDir=$root\build_suite\$name\" -o $out
     if ($LASTEXITCODE) { throw "publish failed: $p" }
+}
+# Apps for other software: not in the install. Each is its own self-contained zip on the release; the launcher installs it on the PCs that need it.
+foreach ($name in "CablesPlus", "AmaranPlus", "PtzPlus") {
+    $dir = Join-Path $root "dist_prod\optional\$name"
+    Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
+    dotnet publish "$root\$name\$name.csproj" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=none "-p:Version=$Version" "-p:OutDir=$root\build_suite\$name\" -o $dir
+    if ($LASTEXITCODE) { throw "publish failed: $name" }
+    Compress-Archive -Path "$dir\*" -DestinationPath (Join-Path $root "dist_prod\$name.zip") -Force
 }
 # Remote+ (Go): the agent the Production+ agent keeps running on each PC, plus the shop PC's server in RemotePlus\Server.
 # ffmpeg (screen capture) is too big for git, so it is fetched once into RemotePlus\ffmpeg.

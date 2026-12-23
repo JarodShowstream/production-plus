@@ -67,7 +67,8 @@ public partial class MainWindow : Window     // tabs: MainWindow.Tabs.cs
         var title = new StackPanel { Orientation = Orientation.Horizontal, Children = { name } };
         if (a.Wip) title.Children.Add(WipBadge(new Thickness(12, 0, 0, 0)));
         var what = new StackPanel { Width = 290, VerticalAlignment = VerticalAlignment.Center, ToolTip = a.Detail,
-            Children = { title, new TextBlock { Text = a.Tagline, Foreground = (Brush)FindResource("Dim"), FontSize = 13.5 }, HowItWorks(a.Id, a.Name) } };
+            Children = { title, new TextBlock { Text = a.Tagline, Foreground = (Brush)FindResource("Dim"), FontSize = 13.5 } } };
+        if (!a.Optional) what.Children.Add(HowItWorks(a.Id, a.Name));   // optional apps have no video yet
 
         var feeds = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
         var go = new Button { FontSize = 16, FontFamily = new FontFamily("Bahnschrift"), Height = 46, BorderBrush = accent };
@@ -80,8 +81,17 @@ public partial class MainWindow : Window     // tabs: MainWindow.Tabs.cs
         dock.Children.Add(buttons); dock.Children.Add(logo); dock.Children.Add(what); dock.Children.Add(feeds);
         var row = new Row { App = a, Accent = accent, OnAccent = on, Logo = logo, Feeds = feeds, Go = go, Close = close,
             Back = new Border { Margin = new Thickness(0, 0, 0, 2), Child = dock } };
-        close.Click += (_, _) => CloseApp(row);
-        Rack.Children.Add(row.Back);
+        close.Click += (_, _) => { if (Equals(close.Content, "Update")) _ = InstallOptional(a); else CloseApp(row); };   // Refresh sets which it is
+        if (a.Optional)
+        {
+            row.Back.Height = 84;   // the main rows share the height; these keep their own
+            var remove = new MenuItem { Header = $"Remove {a.Name} from this PC" };
+            remove.Click += (_, _) => RemoveOptional(a);
+            row.Back.ContextMenu = new ContextMenu { Items = { remove } };
+            row.Back.ContextMenuOpening += (_, e) => { if (!System.IO.File.Exists(a.Path)) e.Handled = true; };
+            Rack2.Children.Add(row.Back);
+        }
+        else Rack.Children.Add(row.Back);
         return row;
     }
 
@@ -126,16 +136,22 @@ public partial class MainWindow : Window     // tabs: MainWindow.Tabs.cs
             p?.Dispose();
             r.Back.Background = (Brush)FindResource(on ? "Card" : "Deep");
             r.Logo.Opacity = on ? 1 : 0.5;
-            r.Go.Content = on ? "Show" : "Open";
-            r.Go.IsEnabled = installed || on;
-            r.Go.Width = on ? 104 : 184;
+            bool busy = _installing.TryGetValue(r.App.Id, out var progress);
+            bool install = r.App.Optional && !installed && !on;
+            // after Production+ updates, an optional app offers Update next to Open, so opening it never waits for a download
+            bool update = !on && !busy && OptionalApps.Stale(r.App);
+            r.Go.Content = busy ? progress : on ? "Show" : install ? "Install" : "Open";
+            r.Go.IsEnabled = !busy && (installed || on || install);
+            r.Go.Width = on || update ? 104 : 184;
             r.Go.Background = on ? r.Accent : Brushes.Transparent;      // not running: an outline
             r.Go.Foreground = on ? r.OnAccent : (Brush)FindResource("Text");
-            r.Close.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            r.Close.Visibility = on || update ? Visibility.Visible : Visibility.Collapsed;
+            r.Close.Content = on ? "Close" : "Update";
+            r.Close.ToolTip = on ? null : $"Download the {r.App.Name} that matches this Production+ version";
 
             // the sockets: redrawn only when a feed or a count changes
             var feeds = on ? _state?.Apps.FirstOrDefault(a => a.Id == r.App.Id)?.Feeds : null;
-            string shown = !on ? (installed ? "Not running" : "Not installed") : feeds is { Count: > 0 } ? string.Join("|", feeds.Select(f => f.Name + f.Receivers)) : "Running";
+            string shown = !on ? (installed ? "Not running" : r.App.Optional ? "Not installed on this PC" : "Not installed") : feeds is { Count: > 0 } ? string.Join("|", feeds.Select(f => f.Name + f.Receivers)) : "Running";
             if (shown == r.Shown) continue;
             r.Shown = shown;
             r.Feeds.Children.Clear();
@@ -166,6 +182,8 @@ public partial class MainWindow : Window     // tabs: MainWindow.Tabs.cs
 
     private void Launch(AppInfo a)
     {
+        bool running; using (var rp = a.Running()) running = rp != null;
+        if (a.Optional && !running && !System.IO.File.Exists(a.Path)) { _ = InstallOptional(a); return; }
         if (ShowInTab(a)) return;
         var p = Running(a);
         if (p != null)
@@ -177,6 +195,31 @@ public partial class MainWindow : Window     // tabs: MainWindow.Tabs.cs
         }
         try { Process.Start(new ProcessStartInfo(ExePath(a)) { WorkingDirectory = AppContext.BaseDirectory, UseShellExecute = true }); }
         catch (Exception ex) { MessageBox.Show(this, $"Couldn't open {a.Name}:\n{ex.Message}", "Production+", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        Refresh();
+    }
+
+    private readonly Dictionary<string, string> _installing = new();   // app id -> progress text on its button
+
+    private async Task InstallOptional(AppInfo a)
+    {
+        bool update = System.IO.File.Exists(a.Path);
+        if (!update && MessageBox.Show(this, $"Install {a.Name} on this PC?\n\n{a.Detail}", "Production+", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+        _installing[a.Id] = "Downloading…"; Refresh();
+        try
+        {
+            await OptionalApps.Install(a, new Progress<double>(f => { if (_installing.ContainsKey(a.Id)) { _installing[a.Id] = $"Downloading {f:P0}"; Refresh(); } }));
+            _installing.Remove(a.Id);
+            if (!update) Launch(a);
+        }
+        catch (Exception ex) { MessageBox.Show(this, $"Couldn't {(update ? "update" : "install")} {a.Name}:\n{ex.Message}", "Production+", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        finally { _installing.Remove(a.Id); Refresh(); }
+    }
+
+    private void RemoveOptional(AppInfo a)
+    {
+        using (var p = a.Running()) if (p != null) { MessageBox.Show(this, $"Close {a.Name} first.", "Production+"); return; }
+        if (MessageBox.Show(this, $"Remove {a.Name} from this PC? Its settings are kept, so installing it again brings them back.", "Production+", MessageBoxButton.OKCancel, MessageBoxImage.Question, MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+        Try(() => OptionalApps.Remove(a));
         Refresh();
     }
 

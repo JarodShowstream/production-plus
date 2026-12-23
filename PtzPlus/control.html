@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PTZ+</title>
+<style>
+:root{--bg:#0E0E11;--card:#17171C;--deep:#111115;--line:#2A2A33;--text:#EDEDF2;--dim:#8B8B99;--acc:#4FC3F7;--live:#2BD67B;--warn:#FF5A5A;--amber:#FFC94D}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px "Segoe UI",system-ui,sans-serif}
+header{display:flex;align-items:center;gap:14px;padding:16px 22px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:3}
+h1{font:600 24px Bahnschrift,"Segoe UI",sans-serif;margin:0}h1 b{color:var(--acc)}
+h2{font:600 17px Bahnschrift,"Segoe UI",sans-serif;margin:0 0 12px}
+.pill{padding:4px 11px;border-radius:99px;font-size:13px;background:#3A1A1A;color:#FF9A9A}.pill.on{background:#123222;color:#7CF0AE}
+main{padding:16px 22px;max-width:1600px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+button{background:transparent;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 12px;font:inherit;cursor:pointer}
+button:hover{border-color:var(--acc)}button.acc{background:var(--acc);color:#111;border-color:var(--acc);font-weight:600}
+button:disabled{opacity:.4;cursor:default}button.small{padding:3px 8px;font-size:13px}button.danger:hover{border-color:var(--warn);color:var(--warn)}
+input,select{background:var(--deep);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font:inherit}
+input[type=range]{width:100%;padding:0;accent-color:var(--acc);background:none;border:0}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.grow{flex:1}.dim{color:var(--dim);font-size:13px}
+.cams{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:16px}
+.cam{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+.cam.ref{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+.pic{position:relative;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden;cursor:crosshair;user-select:none}
+.pic img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}
+.pic .box{position:absolute;border:2px dashed var(--amber);pointer-events:none}
+.pic .none{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--dim);font-size:14px;text-align:center;padding:10px}
+.badge{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--acc);color:#111;font-weight:600}
+.ctl{display:grid;grid-template-columns:90px 1fr 44px;gap:4px 10px;align-items:center;margin-top:10px}
+.diff{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:10px;font-size:12px;text-align:center}
+.diff div{background:var(--deep);border-radius:6px;padding:4px 2px}.diff b{display:block;font-size:14px}
+.ok{color:var(--live)}.far{color:var(--amber)}.bad{color:var(--warn)}
+.notes{margin:8px 0 0;padding-left:18px;font-size:13px}
+.edit{display:grid;grid-template-columns:90px 1fr;gap:6px 10px;align-items:center;margin-top:10px}
+</style></head><body>
+<header><h1>PTZ<b>+</b></h1><span id="conn" class="pill">Connecting…</span><span class="grow"></span><span id="step" class="dim"></span></header>
+<main>
+ <section>
+  <div class="row">
+   <button class="acc" id="matchAll" onclick="cmd({cmd:'match'})">Match all to the reference</button>
+   <button id="stop" onclick="cmd({cmd:'stop'})">Stop</button>
+   <button id="undo" onclick="cmd({cmd:'undo'})">Undo the last match</button>
+   <span class="grow"></span>
+   <label class="dim">Wait after each change <input id="settle" type="number" min="300" max="5000" step="100" style="width:90px" onchange="cmd({cmd:'settings',settleMs:+this.value})"> ms</label>
+  </div>
+  <p class="dim" style="margin:10px 0 0">Point every camera at the same thing first: the closer the shots, the better the match. Only the dashed box is compared; drag on any picture to move it.
+   Matching changes the cameras' pictures, so don't run it while they're on air. A Canon makes the best reference: it has the fewest controls, so the others bend to it.</p>
+ </section>
+ <div class="cams" id="cams"></div>
+ <section style="margin-top:16px"><h2>Add a camera</h2>
+  <div class="row">
+   <input id="nName" placeholder="Name (e.g. Cam 2 Canon)">
+   <select id="nBrand"><option value="canon">Canon CR-N</option><option value="fomako">Fomako</option><option value="birddog">BirdDog P200</option></select>
+   <input id="nHost" placeholder="IP address" style="width:140px">
+   <input id="nPort" placeholder="Port (usual)" style="width:110px">
+   <select id="nNdi"></select>
+   <button class="acc" onclick="add()">Add</button>
+  </div>
+  <p class="dim" style="margin:10px 0 0">Usual ports: Canon 80 (web page), Fomako 5678 (VISCA over TCP), BirdDog 52381 (VISCA over UDP). Pick the camera's own NDI feed so PTZ+ can see its picture.</p>
+ </section>
+</main>
+<script>
+let S=null,ws=null,dragging=false,editing={},slid=false;const lastSrc={};
+document.addEventListener('pointerdown',e=>{if(e.target.type==='range')slid=true});document.addEventListener('pointerup',()=>setTimeout(()=>slid=false,300));
+const $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function connect(){ws=new WebSocket(`ws://${location.host}/ws`);ws.onmessage=e=>{S=JSON.parse(e.data);draw()};ws.onopen=()=>{$('conn').textContent='Connected';$('conn').className='pill on'};
+ ws.onclose=()=>{$('conn').textContent='Reconnecting…';$('conn').className='pill';setTimeout(connect,1500)}}
+async function cmd(c){const r=await fetch('/api/cmd',{method:'POST',body:JSON.stringify(c)});if(!r.ok){const e=await r.json().catch(()=>({}));alert(e.error||'That didn\'t work')}}
+function add(){cmd({cmd:'addCamera',name:$('nName').value,brand:$('nBrand').value,host:$('nHost').value,port:+$('nPort').value||0,ndi:$('nNdi').value});$('nName').value=$('nHost').value=$('nPort').value=''}
+function ndiOptions(sel){return '<option value="">(no NDI picture)</option>'+S.ndiSources.map(s=>`<option ${s===sel?'selected':''}>${esc(s)}</option>`).join('')+(sel&&!S.ndiSources.includes(sel)?`<option selected>${esc(sel)}</option>`:'')}
+const NAMES={exposure:'Exposure',contrast:'Contrast',red:'Red',blue:'Blue',saturation:'Saturation'};
+function diffs(c,ref){if(!c.look)return '';const k=['Exposure','Contrast','Red','Blue','Saturation'],tol=[2,3,.015,.015,.012];
+ return '<div class="diff">'+k.map((n,i)=>{let v=c.look[n],t='';if(ref&&ref.look&&!c.reference){const d=v-ref.look[n];const cls=Math.abs(d)<=tol[i]*1.5?'ok':Math.abs(d)<=tol[i]*5?'far':'bad';
+  t=`<b class="${cls}">${i<2?(d>0?'+':'')+d.toFixed(0):(i<4?(d>0?'+':'')+((Math.exp(d)-1)*100).toFixed(0)+'%':(d>0?'+':'')+(d*100).toFixed(0))}</b>`}else t=`<b>${i<2?v.toFixed(0):i<4?v.toFixed(3):(v*100).toFixed(0)}</b>`;
+  return `<div>${t}${n}</div>`}).join('')+'</div>'}
+function draw(){
+ if(dragging)return;
+ $('step').textContent=S.matchStep?(S.matchCamera?(S.cameras.find(c=>c.id===S.matchCamera)?.name+': '):'')+S.matchStep:'';
+ $('matchAll').disabled=S.matching||S.cameras.length<2;$('stop').disabled=!S.matching;$('undo').disabled=!S.canUndo;
+ if(document.activeElement!==$('settle'))$('settle').value=S.settings.SettleMs;
+ if(document.activeElement!==$('nNdi'))$('nNdi').innerHTML=ndiOptions($('nNdi').value);
+ const ref=S.cameras.find(c=>c.reference),b=S.box;
+ const html=S.cameras.map(c=>{
+  const box=`<div class="box" style="left:${b[0]*100}%;top:${b[1]*100}%;width:${(b[2]-b[0])*100}%;height:${(b[3]-b[1])*100}%"></div>`;
+  const pic=c.picture?`<img data-cam="${c.id}" alt="${esc(c.name)} picture">`:`<div class="none">${c.ndi?esc(c.pictureError||'No picture from '+c.ndi+' yet'):'Choose this camera\'s NDI feed under Edit to see and match its picture'}</div>`;
+  const knobs=c.knobs.map(k=>`<span>${esc(k.label)}</span><input type="range" min="${k.min}" max="${k.max}" step="${k.step}" value="${k.value??k.min}" ${k.value==null||S.matching?'disabled':''}
+    onchange="cmd({cmd:'set',id:'${c.id}',knob:'${k.id}',value:+this.value})" oninput="this.nextElementSibling.textContent=this.value"><span>${k.value??'–'}</span>`).join('');
+  const missing=Object.keys(NAMES).filter(a=>!c.knobs.some(k=>k.affects===a)).map(a=>NAMES[a].toLowerCase());
+  const notes=(c.leftover||[]).map(t=>`<li>${esc(t)}</li>`).join('');
+  const done=c.results&&!notes?'<p class="ok" style="margin:8px 0 0;font-size:13px">Matched.</p>':'';
+  const ed=editing[c.id]?`<div class="edit"><span>Name</span><input id="e_name_${c.id}" value="${esc(c.name)}"><span>Brand</span><select id="e_brand_${c.id}">${['canon','fomako','birddog'].map(x=>`<option ${x===c.brand?'selected':''}>${x}</option>`).join('')}</select>
+    <span>IP address</span><input id="e_host_${c.id}" value="${esc(c.host)}"><span>Port</span><input id="e_port_${c.id}" value="${c.port||''}" placeholder="usual"><span>NDI feed</span><select id="e_ndi_${c.id}">${ndiOptions(c.ndi)}</select>
+    <span></span><div class="row"><button class="acc small" onclick="save('${c.id}')">Save</button><button class="small" onclick="editing['${c.id}']=0;draw()">Cancel</button><span class="grow"></span><button class="small danger" onclick="if(confirm('Remove this camera?'))cmd({cmd:'removeCamera',id:'${c.id}'})">Remove</button></div></div>`:'';
+  return `<div class="cam ${c.reference?'ref':''}">
+   <div class="pic" data-pic="${c.id}">${pic}${box}</div>
+   <div class="row" style="margin-top:10px"><b>${esc(c.name)}</b>${c.reference?'<span class="badge">Reference</span>':''}<span class="dim">${esc(c.brand)} · ${esc(c.host)}</span><span class="grow"></span>
+    ${c.reference?'':`<button class="small" onclick="cmd({cmd:'setReference',id:'${c.id}'})" ${S.matching?'disabled':''}>Make reference</button><button class="small acc" onclick="cmd({cmd:'match',id:'${c.id}'})" ${S.matching||!ref?'disabled':''}>Match</button>`}
+    <button class="small" onclick="editing['${c.id}']=!editing['${c.id}'];draw()">Edit</button></div>
+   ${c.error?`<p class="bad" style="margin:6px 0 0;font-size:13px">${esc(c.error)}</p>`:''}
+   ${diffs(c,ref)}
+   <div class="ctl">${knobs}</div>
+   ${missing.length?`<p class="dim" style="margin:8px 0 0">No ${missing.join(' or ')} control on this camera.</p>`:''}
+   ${done}${notes?`<ul class="notes">${notes}</ul>`:''}${ed}</div>`}).join('')||'<p class="dim">No cameras yet: add them below.</p>';
+ if(slid||document.activeElement?.closest?.('.edit'))return;
+ if($('cams').dataset.h!==html){$('cams').innerHTML=html;$('cams').dataset.h=html;hookPics()}
+}
+function save(id){editing[id]=0;cmd({cmd:'updateCamera',id,name:$('e_name_'+id).value,brand:$('e_brand_'+id).value,host:$('e_host_'+id).value,port:+$('e_port_'+id).value||0,ndi:$('e_ndi_'+id).value})}
+function hookPics(){document.querySelectorAll('img[data-cam]').forEach(i=>{if(lastSrc[i.dataset.cam])i.src=lastSrc[i.dataset.cam]});document.querySelectorAll('.pic').forEach(p=>{let x0,y0;const fr=e=>{const r=p.getBoundingClientRect();return[Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),Math.min(1,Math.max(0,(e.clientY-r.top)/r.height))]};
+ p.onpointerdown=e=>{[x0,y0]=fr(e);dragging=true;p.setPointerCapture(e.pointerId)};
+ p.onpointermove=e=>{if(!dragging)return;const[x,y]=fr(e);document.querySelectorAll('.pic .box').forEach(b=>Object.assign(b.style,{left:Math.min(x,x0)*100+'%',top:Math.min(y,y0)*100+'%',width:Math.abs(x-x0)*100+'%',height:Math.abs(y-y0)*100+'%'}))};
+ p.onpointerup=e=>{if(!dragging)return;dragging=false;const[x,y]=fr(e);if(Math.abs(x-x0)>.05&&Math.abs(y-y0)>.05)cmd({cmd:'box',x0:Math.min(x,x0),y0:Math.min(y,y0),x1:Math.max(x,x0),y1:Math.max(y,y0)});else{$('cams').dataset.h='';draw()}}})}
+setInterval(()=>document.querySelectorAll('img[data-cam]').forEach(i=>{if(!i.dataset.busy){i.dataset.busy=1;const n=new Image();n.onload=()=>{i.src=lastSrc[i.dataset.cam]=n.src;delete i.dataset.busy};n.onerror=()=>delete i.dataset.busy;n.src='/api/picture/'+i.dataset.cam+'?t='+Date.now()}}),500);
+connect();
+</script>
+</body></html>

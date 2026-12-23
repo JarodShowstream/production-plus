@@ -67,7 +67,12 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: Production-Plus-Setup.exe
+          # the launcher installs the apps for other software from these, matching the release tag
+          files: |
+            Production-Plus-Setup.exe
+            dist_prod/CablesPlus.zip
+            dist_prod/AmaranPlus.zip
+            dist_prod/PtzPlus.zip
           generate_release_notes: true
           body: |
             **Download `Production-Plus-Setup.exe` below and run it.** That's it.
@@ -75,6 +80,7 @@ jobs:
             Already installed? Use **Update** in the Production+ launcher.
 
             It installs the whole suite (Production+ launcher, PPT+, Placeholder+, Prompt+, Timer+, Interpret+, Captions+) and the Companion module files.
+            Apps for other software (Cables+, Amaran+, PTZ+) aren't in it: install them from the launcher on the PCs that use them.
             If the PC is missing the **NDI Runtime** or the **Microsoft Visual C++ runtime**, setup downloads them from
             NDI's and Microsoft's official sites, checks their signatures and installs them (Windows asks once for admin permission).
             The Whisper voice model for voice follow is included.

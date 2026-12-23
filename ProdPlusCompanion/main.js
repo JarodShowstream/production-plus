@@ -88,6 +88,7 @@ const C = {
 	orange: rgb(255, 138, 31),
 	pink: rgb(242, 48, 111),
 	emerald: rgb(19, 181, 122),
+	amber: rgb(255, 201, 77),
 }
 
 // =====================================================================================================
@@ -97,7 +98,12 @@ const APPS = {
 	timer: { name: 'Timer+', portKey: 'timerPort', onKey: 'timerOn', defaultPort: 9093 },
 	ppt: { name: 'PPT+', portKey: 'pptPort', onKey: 'pptOn', defaultPort: 9090 },
 	prompt: { name: 'Prompt+', portKey: 'promptPort', onKey: 'promptOn', defaultPort: 9091 },
+	// optIn: off unless ticked, so existing connections (saved before it existed) don't wait for it
+	amaran: { name: 'Amaran+', portKey: 'amaranPort', onKey: 'amaranOn', defaultPort: 9095, optIn: true },
 }
+const isOn = (config, app) => (app.optIn ? config[app.onKey] === true : config[app.onKey] !== false)
+// a Companion variable id from an Amaran+ light or group id
+const vid = (id) => String(id).replace(/[^A-Za-z0-9_-]/g, '_')
 
 class AppLink {
 	constructor(mod, key) {
@@ -219,6 +225,7 @@ class ProductionPlus {
 		this.blink = false
 		this.blinkTimer = null
 		this.timer = null // last Timer+ state message
+		this.amaran = null // last Amaran+ state: lights, groups, presets, master. Kept while it is off, so the lists don't empty
 		this.custom = [] // the timers added in Timer+: { id, name, mode }. Kept while Timer+ is off, so the lists don't empty
 		this.rec = null // last Sentry+ recorder state, null when its agent doesn't answer
 		this.recTimer = null
@@ -324,7 +331,7 @@ class ProductionPlus {
 		this.config = config || {}
 		if (label && label !== this.label) {
 			this.label = label
-			this.ipc.send('setPresetDefinitions', { presets: require('./presets.js')(C, this.label, this.custom) })
+			this.ipc.send('setPresetDefinitions', { presets: require('./presets.js')(C, this.label, this.custom, this.amaran) })
 		}
 		this.connectAll()
 		this.startRecorder()
@@ -338,7 +345,7 @@ class ProductionPlus {
 
 	configFields() {
 		return [
-			{ type: 'static-text', id: 'info', width: 12, label: 'Production+', value: 'Controls Timer+, PPT+ and Prompt+. Use 127.0.0.1 when Companion runs on the same PC as the apps.' },
+			{ type: 'static-text', id: 'info', width: 12, label: 'Production+', value: 'Controls Timer+, PPT+, Prompt+ and Amaran+. Use 127.0.0.1 when Companion runs on the same PC as the apps.' },
 			{ type: 'textinput', id: 'host', label: 'Production+ PC (IP or name)', width: 6, default: '127.0.0.1' },
 			{ type: 'checkbox', id: 'timerOn', label: 'Timer+', width: 2, default: true },
 			{ type: 'number', id: 'timerPort', label: 'Timer+ port', width: 4, default: 9093, min: 1, max: 65535 },
@@ -346,6 +353,8 @@ class ProductionPlus {
 			{ type: 'number', id: 'pptPort', label: 'PPT+ remote port', width: 4, default: 9090, min: 1, max: 65535 },
 			{ type: 'checkbox', id: 'promptOn', label: 'Prompt+', width: 2, default: true },
 			{ type: 'number', id: 'promptPort', label: 'Prompt+ remote port', width: 4, default: 9091, min: 1, max: 65535 },
+			{ type: 'checkbox', id: 'amaranOn', label: 'Amaran+', width: 2, default: false },
+			{ type: 'number', id: 'amaranPort', label: 'Amaran+ port', width: 4, default: 9095, min: 1, max: 65535 },
 			{ type: 'checkbox', id: 'recOn', label: 'Sentry+ recorder', width: 2, default: false },
 			{ type: 'textinput', id: 'recHost', label: 'PC whose Sentry+ holds the record schedule (empty: the PC above)', width: 10, default: '' },
 		].map((f) => ({ ...f, isVisibleFn: undefined }))
@@ -354,7 +363,7 @@ class ProductionPlus {
 	connectAll() {
 		const host = (this.config.host || '127.0.0.1').trim()
 		for (const [k, app] of Object.entries(APPS)) {
-			const on = this.config[app.onKey] !== false
+			const on = isOn(this.config, app)
 			if (on) this.links[k].start(host, Number(this.config[app.portKey]) || app.defaultPort)
 			else this.links[k].stop()
 		}
@@ -362,7 +371,7 @@ class ProductionPlus {
 	}
 
 	linkChanged() {
-		const on = Object.entries(APPS).filter(([, a]) => this.config[a.onKey] !== false)
+		const on = Object.entries(APPS).filter(([, a]) => isOn(this.config, a))
 		const up = on.filter(([k]) => this.links[k].connected)
 		if (on.length === 0) this.ipc.send('set-status', { status: 'bad_config', message: 'No apps enabled' })
 		else if (up.length === on.length) this.ipc.send('set-status', { status: 'ok', message: null })
@@ -372,6 +381,7 @@ class ProductionPlus {
 			timer_connected: this.links.timer.connected ? 'yes' : 'no',
 			ppt_connected: this.links.ppt.connected ? 'yes' : 'no',
 			prompt_connected: this.links.prompt.connected ? 'yes' : 'no',
+			amaran_connected: this.links.amaran.connected ? 'yes' : 'no',
 		})
 		if (!this.links.timer.connected) {
 			this.timer = null
@@ -382,6 +392,7 @@ class ProductionPlus {
 
 	// -------------------------------------------------------------------------------- app state
 	onAppMessage(key, m) {
+		if (key === 'amaran') return this.onAmaran(m)
 		if (key === 'timer' && m.t === 'timer') {
 			this.timer = m
 			this.setCustom(m.timers)
@@ -414,6 +425,32 @@ class ProductionPlus {
 		}
 	}
 
+	/** Amaran+ sends its whole state on every change (at most 10 a second). New lights, groups or presets rebuild the lists and button presets. */
+	onAmaran(m) {
+		if (!m || !Array.isArray(m.lights)) return
+		const shape = (x) => JSON.stringify([x.lights.filter((l) => l.enabled).map((l) => [l.id, l.name, l.cctMin, l.cctMax]), x.groups.map((g) => [g.id, g.name]), x.presets.map((p) => [p.id, p.name])])
+		const changed = !this.amaran || shape(this.amaran) !== shape(m)
+		this.amaran = m
+		if (changed) this.defineAll()
+		const vars = { amaran_master: String(Math.round(m.master)), amaran_blackout: m.blackout ? 'on' : 'off', amaran_preset: m.activePreset || '', amaran_app: m.connected ? 'yes' : 'no' }
+		for (const l of m.lights.filter((l) => l.enabled)) Object.assign(vars, { [`amaran_${vid(l.id)}_name`]: l.name, [`amaran_${vid(l.id)}_level`]: String(Math.round(l.level)), [`amaran_${vid(l.id)}_cct`]: String(l.cct) })
+		for (const g of m.groups) Object.assign(vars, { [`amaran_${vid(g.id)}_name`]: g.name, [`amaran_${vid(g.id)}_level`]: String(Math.round(g.look.level)), [`amaran_${vid(g.id)}_cct`]: String(g.look.cct) })
+		this.setVars(vars)
+		this.checkFeedbacks()
+	}
+
+	/** all, each group, each light (for the target dropdowns). */
+	amaranTargets(withAll = true) {
+		const a = this.amaran
+		const list = withAll ? [{ id: 'all', label: 'All lights' }] : []
+		if (a) {
+			for (const g of a.groups) list.push({ id: `group:${g.id}`, label: `Group: ${g.name}` })
+			for (const l of a.lights.filter((l) => l.enabled)) list.push({ id: `light:${l.id}`, label: `Light: ${l.name}` })
+		}
+		if (!list.length) list.push({ id: '', label: 'Open Amaran+ to see its lights' })
+		return list
+	}
+
 	onBlink() {
 		this.blink = !this.blink
 		const t = this.timer && this.timer.timer
@@ -443,6 +480,16 @@ class ProductionPlus {
 			['prompt_speed', 'Prompt+: speed'],
 			['prompt_section', 'Prompt+: section'],
 			['prompt_connected', 'Prompt+ connected (yes/no)'],
+			['amaran_connected', 'Amaran+ connected (yes/no)'],
+			['amaran_app', 'Amaran+: the amaran desktop app is answering (yes/no)'],
+			['amaran_master', 'Amaran+: master level (0-100)'],
+			['amaran_blackout', 'Amaran+: blackout (on/off)'],
+			['amaran_preset', 'Amaran+: active preset name'],
+			...(this.amaran ? [...this.amaran.groups.map((g) => [g.id, `group ${g.name}`]), ...this.amaran.lights.filter((l) => l.enabled).map((l) => [l.id, l.name])] : []).flatMap(([id, name]) => [
+				[`amaran_${vid(id)}_name`, `Amaran+ ${name}: name`],
+				[`amaran_${vid(id)}_level`, `Amaran+ ${name}: level (0-100)`],
+				[`amaran_${vid(id)}_cct`, `Amaran+ ${name}: colour temperature (K)`],
+			]),
 			['rec_status', 'Sentry+ recorder: off, offline, disarmed, armed, missing (should be recording but isn\'t)'],
 			['rec_next', 'Sentry+ recorder: next start time'],
 			['rec_next_label', 'Sentry+ recorder: what the next start is for'],
@@ -493,6 +540,26 @@ class ProductionPlus {
 		const custom = (o, cmd, extra) => this.links.timer.send({ t: 'custom', id: o.timer, cmd, ...(extra || {}) })
 		const dir = { type: 'dropdown', id: 'dir', label: 'Direction', default: '1', choices: [{ id: '1', label: 'Next / forward' }, { id: '-1', label: 'Previous / back' }] }
 		const T = (cmd, extra) => async () => this.links.timer.send({ t: 'timer', cmd, ...(extra || {}) })
+		// Amaran+: blank fades are left out (instant, or the preset's own blend); numbers go as numbers
+		const A = (c) => {
+			for (const k of ['value', 'delta', 'fade']) {
+				if (c[k] === '' || c[k] === undefined) delete c[k]
+				else if (typeof c[k] === 'string' && !isNaN(Number(c[k]))) c[k] = Number(c[k])
+			}
+			return this.links.amaran.send(c)
+		}
+		const target = (withAll = true) => { const choices = this.amaranTargets(withAll); return { type: 'dropdown', id: 'target', label: 'Lights', default: choices[0].id, choices } }
+		const num = (id, label, def) => ({ type: 'textinput', id, label, default: def, useVariables: true })
+		const fadeOpt = () => ({ type: 'textinput', id: 'fade', label: 'Fade in seconds (blank: instant)', default: '', useVariables: true })
+		const lightOpt = () => {
+			const choices = this.amaranTargets(false).filter((t) => !t.id.startsWith('group:'))
+			return { type: 'dropdown', id: 'light', label: 'Light', default: choices[0].id, choices }
+		}
+		const presetOpt = () => {
+			const choices = (this.amaran ? this.amaran.presets : []).map((p) => ({ id: p.id, label: p.name }))
+			if (!choices.length) choices.push({ id: '', label: 'Open Amaran+ to see its presets' })
+			return { type: 'dropdown', id: 'preset', label: 'Preset', default: choices[0].id, choices }
+		}
 		return {
 			// ---- Timer+
 			timer_set: { name: 'Timer+: Set time', options: [minutes('time', 'Time', '5')], cb: async (o, parse) => this.links.timer.send({ t: 'timer', cmd: 'set', time: await parse(o.time) }) },
@@ -600,6 +667,38 @@ class ProductionPlus {
 			prompt_section: { name: 'Prompt+: Next / previous section', options: [dir], cb: async (o) => this.links.prompt.send({ t: 'slide', dir: Number(o.dir) }) },
 			prompt_page: { name: 'Prompt+: Page down / up', options: [dir], cb: async (o) => this.links.prompt.send({ t: 'page', dir: Number(o.dir) }) },
 			prompt_top: { name: 'Prompt+: Back to the top', options: [], cb: async () => this.links.prompt.send({ t: 'top' }) },
+
+			// ---- Amaran+ (targets: all lights, a group or a light; fade in seconds, blank = instant)
+			amaran_level: { name: 'Amaran+: Set level', options: [target(), num('value', 'Level (0-100)', '100'), fadeOpt()], cb: async (o, parse) => A({ cmd: 'setLevel', target: o.target, value: await parse(o.value), fade: await parse(o.fade) }) },
+			amaran_nudge_level: { name: 'Amaran+: Level up / down (also for dials)', options: [target(), num('delta', 'Change (+10, -10)', '10'), fadeOpt()], cb: async (o, parse) => A({ cmd: 'nudgeLevel', target: o.target, delta: await parse(o.delta), fade: await parse(o.fade) }) },
+			amaran_cct: { name: 'Amaran+: Set colour temperature', options: [target(), num('value', 'Kelvin', '5600'), fadeOpt()], cb: async (o, parse) => A({ cmd: 'setCct', target: o.target, value: await parse(o.value), fade: await parse(o.fade) }) },
+			amaran_nudge_cct: { name: 'Amaran+: Colour temperature up / down (also for dials)', options: [target(), num('delta', 'Change in Kelvin (+100, -100)', '100'), fadeOpt()], cb: async (o, parse) => A({ cmd: 'nudgeCct', target: o.target, delta: await parse(o.delta), fade: await parse(o.fade) }) },
+			amaran_master: { name: 'Amaran+: Set master', options: [num('value', 'Master (0-100)', '100'), fadeOpt()], cb: async (o, parse) => A({ cmd: 'setMaster', value: await parse(o.value), fade: await parse(o.fade) }) },
+			amaran_nudge_master: { name: 'Amaran+: Master up / down (also for dials)', options: [num('delta', 'Change (+10, -10)', '10')], cb: async (o, parse) => A({ cmd: 'nudgeMaster', delta: await parse(o.delta) }) },
+			amaran_blackout: { name: 'Amaran+: Blackout', options: [onOff, fadeOpt()], cb: async (o, parse) => A({ cmd: 'blackout', mode: o.on, fade: await parse(o.fade) }) },
+			amaran_recall: {
+				name: 'Amaran+: Recall preset (always blends)',
+				options: [presetOpt(), { ...fadeOpt(), label: 'Blend time in seconds (blank: the preset\'s own)' }],
+				cb: async (o, parse) => A({ cmd: 'recallPreset', id: o.preset, fade: await parse(o.fade) }),
+			},
+			amaran_save_preset: { name: 'Amaran+: Save the current look as a new preset', options: [{ type: 'textinput', id: 'name', label: 'Name', default: 'New preset', useVariables: true }, target()], cb: async (o, parse) => A({ cmd: 'savePreset', name: await parse(o.name), target: o.target }) },
+			amaran_update_preset: { name: 'Amaran+: Update a preset to the current look', options: [presetOpt()], cb: async (o) => A({ cmd: 'updatePreset', id: o.preset }) },
+			amaran_identify: { name: 'Amaran+: Identify a light (blinks it)', options: [lightOpt()], cb: async (o) => A({ cmd: 'identify', id: String(o.light).replace(/^light:/, '') }) },
+			amaran_refresh: { name: 'Amaran+: Refresh lights from the amaran app', options: [], cb: async () => A({ cmd: 'refreshDevices' }) },
+			amaran_command: {
+				name: 'Amaran+: Any command (JSON)',
+				description: 'Every Amaran+ command, e.g. {"cmd":"renamePreset","id":"Stage","name":"Stage wash"}. See the module help.',
+				options: [{ type: 'textinput', id: 'json', label: 'Command', default: '{"cmd":"refreshDevices"}', useVariables: true }],
+				cb: async (o, parse) => {
+					let c
+					try {
+						c = JSON.parse(await parse(o.json))
+					} catch {
+						return this.log('warn', 'Amaran+: that command is not valid JSON')
+					}
+					A(c)
+				},
+			},
 		}
 	}
 
@@ -763,6 +862,32 @@ class ProductionPlus {
 				cb: (fb) => !this.rec || this.recTargets(fb.options.which).some((t) => !t.reachable),
 			},
 			ppt_auto: { type: 'boolean', name: 'PPT+: Notes auto-scroll is on', defaultStyle: { bgcolor: C.pink, color: C.white }, options: [], cb: () => !!(this.links.ppt.state && this.links.ppt.state.playing) },
+			amaran_preset: {
+				type: 'boolean',
+				name: 'Amaran+: Preset is active (the lights are at its look)',
+				defaultStyle: { bgcolor: C.amber, color: C.black },
+				options: [{ type: 'dropdown', id: 'preset', label: 'Preset', default: this.amaran && this.amaran.presets[0] ? this.amaran.presets[0].id : '', choices: (this.amaran ? this.amaran.presets : []).map((p) => ({ id: p.id, label: p.name })) }],
+				cb: (fb) => !!(this.amaran && this.amaran.presets.some((p) => p.id === fb.options.preset && p.active)),
+			},
+			amaran_blackout: { type: 'boolean', name: 'Amaran+: Blackout is on', defaultStyle: { bgcolor: C.brightRed, color: C.white }, options: [], cb: () => !!(this.amaran && this.amaran.blackout) },
+			amaran_on: {
+				type: 'boolean',
+				name: 'Amaran+: Light or group is on (above 0 with the master)',
+				defaultStyle: { bgcolor: C.amber, color: C.black },
+				options: [{ type: 'dropdown', id: 'target', label: 'Lights', default: 'all', choices: this.amaranTargets(true) }],
+				cb: (fb) => {
+					const a = this.amaran
+					if (!a || a.master <= 0) return false
+					const t = String(fb.options.target || 'all')
+					const lights = a.lights.filter((l) => l.enabled)
+					if (t === 'all') return lights.some((l) => l.level > 0)
+					if (t.startsWith('group:')) {
+						const g = a.groups.find((x) => x.id === t.slice(6))
+						return !!g && lights.some((l) => g.ids.includes(l.id) && l.level > 0)
+					}
+					return lights.some((l) => l.id === t.replace(/^light:/, '') && l.level > 0)
+				},
+			},
 			prompt_playing: { type: 'boolean', name: 'Prompt+: Playing', defaultStyle: { bgcolor: C.emerald, color: C.white }, options: [], cb: () => !!(this.links.prompt.state && this.links.prompt.state.playing) },
 		}
 	}
@@ -828,7 +953,7 @@ class ProductionPlus {
 			newValues: defs.map(([id]) => ({ id, value: this.vars[id] ?? '' })),
 		})
 		this.vars = Object.fromEntries(defs.map(([id]) => [id, this.vars[id] ?? '']))
-		this.ipc.send('setPresetDefinitions', { presets: require('./presets.js')(C, this.label, this.custom) })
+		this.ipc.send('setPresetDefinitions', { presets: require('./presets.js')(C, this.label, this.custom, this.amaran) })
 	}
 }
 

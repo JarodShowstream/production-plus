@@ -38,6 +38,7 @@
     <AssemblyMetadata Include="SetupStartFolder" Value="$(SetupStartFolder)" Condition="'$(SetupStartFolder)' != ''" />
     <AssemblyMetadata Include="SetupProcs" Value="$(SetupProcs)" Condition="'$(SetupProcs)' != ''" />
     <AssemblyMetadata Include="SetupLegacy" Value="$(SetupLegacy)" Condition="'$(SetupLegacy)' != ''" />
+    <AssemblyMetadata Include="SetupAppsDir" Value="$(SetupAppsDir)" Condition="'$(SetupAppsDir)' != ''" />
   </ItemGroup>
 
   <PropertyGroup Condition="'$(Payload)' == 'true'">
