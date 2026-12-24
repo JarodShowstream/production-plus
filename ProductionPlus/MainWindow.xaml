@@ -30,12 +30,12 @@
             <Rectangle Width="76.0" Height="28" Opacity="0.8" Fill="{StaticResource Text}" HorizontalAlignment="Right" VerticalAlignment="Center"><Rectangle.OpacityMask><ImageBrush ImageSource="Assets/showstream-white.png" Stretch="Uniform"/></Rectangle.OpacityMask></Rectangle>
         </DockPanel>
 
-        <!-- tabs: All apps, then one per open app (MainWindow.Tabs.cs) -->
+        <!-- tabs: All apps, Other software, then one per open app (MainWindow.Tabs.cs) -->
         <WrapPanel x:Name="Tabs" Grid.Row="1" Margin="22,0,22,6"/>
 
-        <!-- one rack row per app; apps for other software (not in the install) in their own area below -->
+        <!-- one rack row per app (All apps tab); apps for other software, not in the install, on the Other software tab -->
         <DockPanel x:Name="Racks" Grid.Row="2">
-            <StackPanel x:Name="AppsArea" DockPanel.Dock="Bottom">
+            <StackPanel x:Name="AppsArea" DockPanel.Dock="Top" Visibility="Collapsed">
                 <DockPanel Margin="28,12,28,6">
                     <TextBlock Text="Apps for other software" FontFamily="Bahnschrift" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Bottom"/>
                     <TextBlock Text="Not part of the main install: install the ones this PC uses." Foreground="{StaticResource Dim}" FontSize="13.5" Margin="14,0,0,2" VerticalAlignment="Bottom"/>

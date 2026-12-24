@@ -204,14 +204,22 @@ public partial class MainWindow : Window     // tabs: MainWindow.Tabs.cs
     {
         bool update = System.IO.File.Exists(a.Path);
         if (!update && MessageBox.Show(this, $"Install {a.Name} on this PC?\n\n{a.Detail}", "Production+", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
-        _installing[a.Id] = "Downloading…"; Refresh();
+        // like the Production+ update: progress in the footer, the button waits, and the rest of Production+ stays usable
+        string doing = update ? "Updating" : "Installing";
+        _installing[a.Id] = doing + "…"; Refresh();
+        void Status(string s) { if (!_updating) UpdateText.Text = s; }
         try
         {
-            await OptionalApps.Install(a, new Progress<double>(f => { if (_installing.ContainsKey(a.Id)) { _installing[a.Id] = $"Downloading {f:P0}"; Refresh(); } }));
+            await OptionalApps.Install(a, new Progress<double>(f => Status($"{doing} {a.Name}: downloading {f:P0}…")));
+            Status($"{a.Name} {(update ? "updated" : "installed")}");
             _installing.Remove(a.Id);
             if (!update) Launch(a);
         }
-        catch (Exception ex) { MessageBox.Show(this, $"Couldn't {(update ? "update" : "install")} {a.Name}:\n{ex.Message}", "Production+", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex)
+        {
+            Status($"{a.Name} {(update ? "update" : "install")} failed");
+            MessageBox.Show(this, $"Couldn't {(update ? "update" : "install")} {a.Name}:\n{ex.Message}", "Production+", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
         finally { _installing.Remove(a.Id); Refresh(); }
     }
 

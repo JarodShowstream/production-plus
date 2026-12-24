@@ -7,7 +7,7 @@ using NAudio.CoreAudioApi;
 
 namespace CablesPlus;
 
-/// <summary>One window: every cable's sample rate, name and icon, a rate to set them all to, and the repairs.</summary>
+/// <summary>One window: every cable's sample rate and name, a rate to set them all to, and the repairs.</summary>
 public sealed class MainWindow : Window
 {
     readonly StackPanel _cables = new(), _strays = new();
@@ -34,7 +34,7 @@ public sealed class MainWindow : Window
         root.Children.Add(Card("Sample rate", rateRow, "Sets both sides of every cable. Apps using a cable lose its sound for a moment, so do it before the show. Bit depth and channels stay as they are."));
 
         var actions = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
-        actions.Children.Add(Btn("Fix names and icons", FixNames));
+        actions.Children.Add(Btn("Fix names", FixNames));
         actions.Children.Add(Btn("Restart cable drivers", RestartDrivers));
         actions.Children.Add(Btn("Refresh", () => { Refresh(); return true; }));
         var cablesBody = new StackPanel(); cablesBody.Children.Add(_cables); cablesBody.Children.Add(actions);
@@ -68,7 +68,7 @@ public sealed class MainWindow : Window
         DockPanel.SetDock(right, Dock.Right); h.Children.Add(right);
         var title = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         title.Children.Add(new TextBlock { Text = "Cables+", Style = (Style)FindResource("H1"), FontSize = 30 });
-        title.Children.Add(new TextBlock { Text = "One sample rate, the right names and icons for your VB-Audio cables", Foreground = Res("Dim"), FontSize = 12 });
+        title.Children.Add(new TextBlock { Text = "One sample rate and the right names for your VB-Audio cables", Foreground = Res("Dim"), FontSize = 12 });
         h.Children.Add(title);
         return h;
     }
@@ -108,7 +108,7 @@ public sealed class MainWindow : Window
         {
             var problems = new List<string>();
             if (!e.NameOk) problems.Add($"named \"{e.Name}\"");
-            if (!e.IconOk) problems.Add("icon to update");
+            if (e.OldPin) problems.Add("old Cables+ icon (Restart cable drivers puts VB-Audio's back)");
             string line = $"{(e.IsInput ? "Input " : "Output")}  {e.Rate / 1000.0:0.#} kHz, {e.Bits}-bit, {e.Channels} ch" + (problems.Count > 0 ? "   ·   " + string.Join(", ", problems) : "");
             bool bad = problems.Count > 0 || e.Rate != want;
             text.Children.Add(new TextBlock { Text = line, FontFamily = new FontFamily("Cascadia Mono, Consolas"), FontSize = 12, Foreground = Res(bad ? "Warn" : "Dim"), TextTrimming = TextTrimming.CharacterEllipsis });
@@ -128,14 +128,11 @@ public sealed class MainWindow : Window
 
     bool FixNames()
     {
-        var todo = _eps.Where(e => e.IsCable && (!e.NameOk || !e.IconOk)).ToList();
-        if (todo.Count == 0) { Say("Every cable's name and icon is right.", "Live"); return true; }
-        var renames = todo.Where(e => !e.NameOk).ToList();
-        string msg = renames.Count == 0 ? $"Put back the icons of {todo.Count} cable side{(todo.Count == 1 ? "" : "s")}?"
-            : "Rename:\n" + string.Join("\n", renames.Select(e => $"  {e.Name}  →  {e.WantName}")) +
-              "\n\nvMix, Zoom and other apps that saved the old name will need the cable picked again, once.";
-        if (!Ask(msg)) return false;
-        return Run(todo, Cables.FixNameAndIcon, "names and icons");
+        var todo = _eps.Where(e => e.IsCable && !e.NameOk).ToList();
+        if (todo.Count == 0) { Say("Every cable's name is right.", "Live"); return true; }
+        if (!Ask("Rename:\n" + string.Join("\n", todo.Select(e => $"  {e.Name}  →  {e.WantName}")) +
+                 "\n\nvMix, Zoom and other apps that saved the old name will need the cable picked again, once.")) return false;
+        return Run(todo, Cables.FixName, "names");
     }
 
     bool RestartDrivers()
@@ -147,9 +144,7 @@ public sealed class MainWindow : Window
         bool reboot = false;
         foreach (var (l, inst) in drivers)
             try { reboot |= Cables.PnpUtil($"/restart-device \"{inst}\"").Contains("reboot", StringComparison.OrdinalIgnoreCase); } catch (Exception ex) { failed.Add($"Cable {l}: {ex.Message}"); }
-        // a driver restart resets the endpoint icons (seen on VB-Cable C), so put the pins straight back
-        foreach (var e in Cables.Scan().Where(e => e.IsCable && e.State == DeviceState.Active && e.NameOk && !e.IconOk))
-            try { Cables.FixNameAndIcon(e); } catch (Exception ex) { failed.Add($"{e.Name} icon: {ex.Message}"); }
+        // a driver restart puts VB-Audio's own icons back (seen on VB-Cable C), which is what we want now
         Refresh();
         if (failed.Count > 0) Say("Not done: " + string.Join("; ", failed), "Bad");
         else if (reboot) Say("Windows needs a restart to finish restarting the cable drivers (an app is probably still using a cable). Close apps using the cables and try again, or restart Windows.", "Warn");

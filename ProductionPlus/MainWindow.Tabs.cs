@@ -48,7 +48,7 @@ public partial class MainWindow
         public required Border Look; public required Button Dock;
     }
     private readonly Dictionary<string, Tab> _tabs = new();
-    private Border? _homeTab;
+    private Border? _homeTab, _otherTab;   // the two fixed tabs: All apps, Other software ("home", "other")
     private string _sel = "home", _pending = "";
     private HashSet<string> _undocked = LoadUndocked();
     // only windows the user has opened in a tab this session are ever moved: opening Production+ on a show PC rearranges nothing
@@ -65,7 +65,8 @@ public partial class MainWindow
     /// <summary>Called every second from Refresh: tabs follow the apps that are open.</summary>
     private void UpdateTabs()
     {
-        if (!_tabsHooked) HookTabs();
+        bool first = !_tabsHooked;
+        if (first) HookTabs();
         var open = new List<(string id, string name, string accent, IntPtr h)>();
         // Cables+ runs as admin, and Windows won't let Production+ move an admin app's window
         foreach (var a in Suite.Apps.Where(a => a.Id != "cables"))
@@ -76,7 +77,7 @@ public partial class MainWindow
         var sentry = FindWindow(null, "Sentry+");
         if (sentry != IntPtr.Zero) open.Add(("sentry", "Sentry+", "#FFC400", sentry));
 
-        bool changed = false;
+        bool changed = first;   // the fixed tabs show from the start
         foreach (var gone in _tabs.Keys.Where(k => open.All(o => o.id != k)).ToList()) { _tabs.Remove(gone); _claimed.Remove(gone); changed = true; if (_sel == gone) _sel = "home"; }
         foreach (var (id, name, accent, h) in open)
         {
@@ -128,19 +129,25 @@ public partial class MainWindow
     private void DrawTabs()
     {
         Tabs.Children.Clear();
-        if (_tabs.Count == 0) { Tabs.Visibility = Visibility.Collapsed; Select("home"); return; }
         Tabs.Visibility = Visibility.Visible;
-        _homeTab = new Border { CornerRadius = new CornerRadius(8, 8, 0, 0), Padding = new Thickness(14, 7, 14, 7), Margin = new Thickness(0, 0, 4, 0), BorderThickness = new Thickness(0, 0, 0, 3), Cursor = System.Windows.Input.Cursors.Hand,
-            Child = new TextBlock { Text = "All apps", FontFamily = new FontFamily("Bahnschrift"), FontSize = 16 } };
-        _homeTab.MouseLeftButtonUp += (_, _) => Select("home");
-        Tabs.Children.Add(_homeTab);
+        Border Fixed(string id, string text)
+        {
+            var b = new Border { CornerRadius = new CornerRadius(8, 8, 0, 0), Padding = new Thickness(14, 7, 14, 7), Margin = new Thickness(0, 0, 4, 0), BorderThickness = new Thickness(0, 0, 0, 3), Cursor = System.Windows.Input.Cursors.Hand,
+                Child = new TextBlock { Text = text, FontFamily = new FontFamily("Bahnschrift"), FontSize = 16 } };
+            b.MouseLeftButtonUp += (_, _) => Select(id);
+            Tabs.Children.Add(b);
+            return b;
+        }
+        _homeTab = Fixed("home", "All apps");
+        _otherTab = Fixed("other", "Other software");
         foreach (var a in Suite.Apps.Select(a => a.Id).Append("sentry")) if (_tabs.TryGetValue(a, out var t)) Tabs.Children.Add(t.Look);
         Highlight();
     }
 
     private void Highlight()
     {
-        if (_homeTab != null) { _homeTab.Background = (Brush)FindResource(_sel == "home" ? "Card" : "Deep"); _homeTab.BorderBrush = _sel == "home" ? (Brush)FindResource("Text") : Brushes.Transparent; }
+        foreach (var (b, id) in new[] { (_homeTab, "home"), (_otherTab, "other") })
+            if (b != null) { b.Background = (Brush)FindResource(_sel == id ? "Card" : "Deep"); b.BorderBrush = _sel == id ? (Brush)FindResource("Text") : Brushes.Transparent; }
         foreach (var t in _tabs.Values)
         {
             t.Look.Background = (Brush)FindResource(_sel == t.Id ? "Card" : "Deep");
@@ -150,17 +157,21 @@ public partial class MainWindow
             t.Dock.ToolTip = $"Dock: show {t.Name} inside Production+";
             t.Look.ToolTip = Docked(t) ? $"Right-click to undock {t.Name} into its own window" : null;
         }
-        bool app = _sel != "home" && _tabs.ContainsKey(_sel);
+        bool app = _tabs.ContainsKey(_sel);
         Racks.Visibility = app ? Visibility.Collapsed : Visibility.Visible;
+        Rack.Visibility = _sel == "other" ? Visibility.Collapsed : Visibility.Visible;
+        AppsArea.Visibility = _sel == "other" ? Visibility.Visible : Visibility.Collapsed;
         Host.Visibility = app ? Visibility.Visible : Visibility.Collapsed;
         if (app) HostText.Text = Docked(_tabs[_sel]) ? $"{_tabs[_sel].Name} shows here." : $"{_tabs[_sel].Name} is undocked, in its own window.";
         HostBring.Content = app && !Docked(_tabs[_sel]) ? "Dock it here" : "Bring it back here";
     }
 
     /// <summary>Opens a tab. A docked app's window is put over the tab area and given the keyboard; an undocked one is just brought forward.</summary>
+    internal void ShowTab(string id) => Select(id);
+
     private void Select(string id)
     {
-        _sel = _tabs.ContainsKey(id) ? id : "home";
+        _sel = id == "other" || _tabs.ContainsKey(id) ? id : "home";
         if (_tabs.TryGetValue(_sel, out var c) && Docked(c)) _claimed.Add(c.Id);
         Highlight();
         UpdateLayout();

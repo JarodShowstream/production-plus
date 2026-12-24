@@ -41,13 +41,18 @@ public partial class App : Application
         var sb = new StringBuilder();
         foreach (var x in eps)
             sb.AppendLine($"{(x.IsCable ? x.Letter : "-")} {(x.IsInput ? "in " : "out")} {x.State,-10} {x.Rate,6} {x.Bits,2}bit {x.Channels}ch | {x.Name} | {x.Adapter} | {x.ParentInstance} | icon {x.Icon}" +
-                (x.IsCable ? $" | name {(x.NameOk ? "ok" : "-> " + x.WantName)} | icon {(x.IconOk ? "ok" : "-> fix")}" : x.State == NAudio.CoreAudioApi.DeviceState.Active ? " | STRAY plugged in" : " | STRAY unplugged"));
+                (x.IsCable ? $" | name {(x.NameOk ? "ok" : "-> " + x.WantName)}{(x.OldPin ? " | old Cables+ icon" : "")}" : x.State == NAudio.CoreAudioApi.DeviceState.Active ? " | STRAY plugged in" : " | STRAY unplugged"));
         sb.AppendLine("drivers: " + string.Join(", ", Cables.Drivers(eps).Select(kv => kv.Key + "=" + kv.Value)));
         foreach (var l in Cables.Order) sb.AppendLine($"VB panel {l}: {Cables.VbPanel(l) ?? "none"}");
         // self-check of the format patch: 44.1k 16-bit stereo → 48k keeps bits and block, fixes bytes/sec
         var wfx = new byte[18]; BitConverter.GetBytes((ushort)1).CopyTo(wfx, 0); BitConverter.GetBytes((ushort)2).CopyTo(wfx, 2); BitConverter.GetBytes(44100).CopyTo(wfx, 4);
         BitConverter.GetBytes(176400).CopyTo(wfx, 8); BitConverter.GetBytes((ushort)4).CopyTo(wfx, 12); BitConverter.GetBytes((ushort)16).CopyTo(wfx, 14);
         var f = Cables.WithRate(wfx, 48000);
+        // self-check of the name rule: a cable's own names stay (including a second playback side's), the other side's or another cable's don't
+        bool names = Cables.NameFits("A", true, "CABLE-A Input") && Cables.NameFits("A", true, "CABLE-A In 16 Ch") && Cables.NameFits("M", true, "CABLE In 16 Ch") && !Cables.NameFits("A", true, "CABLE-B Input")
+            && !Cables.NameFits("A", true, "CABLE-A Output") && !Cables.NameFits("A", true, "Line In") && Cables.NameFits("M", true, "CABLE Input")
+            && !Cables.NameFits("M", true, "CABLE-A Input") && Cables.NameFits("M", false, "CABLE Output") && !Cables.NameFits("M", false, "CABLE Input");
+        sb.AppendLine("names: " + (names ? "PASS" : "FAIL"));
         sb.AppendLine("withrate: " + (Cables.Format(f) == (48000, 16, 2) && BitConverter.ToInt32(f, 8) == 192000 && Cables.Format(wfx).Rate == 44100 ? "PASS" : "FAIL"));
         return sb.ToString();
     }

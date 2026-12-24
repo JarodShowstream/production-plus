@@ -36,6 +36,30 @@ public partial class App : Application
         if (!local) EnsureAgent();
         Window w = sentry ? new SentryWindow(local) : new MainWindow();
         if (e.Args.Contains("--noactivate") || e.Args.Contains("--background")) w.ShowActivated = false;
+        // hidden check (with --local): --shot out.png [other]  draws the window off screen, without focus, on a tab, and quits
+        int shot = Array.IndexOf(e.Args, "--shot");
+        if (local && shot >= 0 && shot + 1 < e.Args.Length && w is MainWindow mw)
+        {
+            w.ShowActivated = false; w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = -20000; w.ShowInTaskbar = false;
+            var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };   // after the first refreshes have drawn the tabs
+            t.Tick += (_, _) =>
+            {
+                t.Stop();
+                if (e.Args.Contains("other")) mw.ShowTab("other");
+                w.Dispatcher.BeginInvoke(() =>
+                {
+                    var el = (FrameworkElement)w.Content;
+                    var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap((int)el.ActualWidth, (int)el.ActualHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                    var bg = new System.Windows.Media.DrawingVisual();
+                    using (var dc = bg.RenderOpen()) dc.DrawRectangle(w.Background, null, new Rect(0, 0, el.ActualWidth, el.ActualHeight));
+                    bmp.Render(bg); bmp.Render(el);
+                    var enc = new System.Windows.Media.Imaging.PngBitmapEncoder(); enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+                    using (var f = System.IO.File.Create(e.Args[shot + 1])) enc.Save(f);
+                    Shutdown();
+                }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            };
+            t.Start();
+        }
         w.Show();
     }
 

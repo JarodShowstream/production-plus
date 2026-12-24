@@ -9,15 +9,16 @@ namespace CablesPlus;
 public sealed record Endpoint(string Id, string Letter, bool IsInput, string Name, string Adapter, string Icon, int Rate, int Bits, int Channels, DeviceState State, string ParentInstance)
 {
     public bool IsCable => Letter != "";
-    public string WantName => $"{(Letter == "M" ? "CABLE" : "CABLE-" + Letter)} {(IsInput ? "Input" : "Output")}";   // the plain cable keeps VB's own name
-    public string WantIcon => Path.Combine(Cables.PinDir, $"cable_{Letter.ToLowerInvariant()}_{(IsInput ? "in" : "out")}.ico");
-    public bool NameOk => Name == WantName;
-    public bool IconOk => string.Equals(Icon, WantIcon, StringComparison.OrdinalIgnoreCase);
+    public string WantName => Cables.StandardName(Letter, IsInput);
+    public bool NameOk => Cables.NameFits(Letter, IsInput, Name);
+    /// <summary>Still pointing at an icon an older Cables+ set; restarting the cable's driver puts VB-Audio's own back.</summary>
+    public bool OldPin => Icon.StartsWith(Cables.PinDir, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>
 /// VB-Audio cables, found by their driver's hardware ID (the names are the thing that breaks).
-/// Formats go through IPolicyConfig, the same call as the Sound control panel; names and icons through the endpoint's property store.
+/// Formats go through IPolicyConfig, the same call as the Sound control panel; names through the endpoint's property store.
+/// Icons are left to VB-Audio: its own checker (and Voicemeeter's warning) counts any other icon as a broken install.
 /// </summary>
 public static class Cables
 {
@@ -28,15 +29,16 @@ public static class Cables
     };
     public static readonly string[] Order = { "M", "A", "B", "C", "D" };
     public static readonly int[] Rates = { 44100, 48000, 96000 };
-    /// <summary>Where the endpoints point: outside the per-user install folder, so updates and other Windows users don't break the icons.</summary>
+    /// <summary>Where older Cables+ pointed the endpoints' icons; only read now, to spot cables that still use them.</summary>
     public static string PinDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Showstream", "Cables+", "Pins");
-    static string ShippedPins => Path.Combine(AppContext.BaseDirectory, "Pins");
 
-    static void CopyPins()
-    {
-        Directory.CreateDirectory(PinDir);
-        foreach (var f in Directory.GetFiles(ShippedPins, "*.ico")) File.Copy(f, Path.Combine(PinDir, Path.GetFileName(f)), true);
-    }
+    /// <summary>VB-Audio's own name for a cable side: "CABLE Input", "CABLE-A Output"…</summary>
+    public static string StandardName(string letter, bool input) => $"{(letter == "M" ? "CABLE" : "CABLE-" + letter)} {(input ? "Input" : "Output")}";
+
+    /// <summary>A name is fine if it's this cable's (starts "CABLE-A ") and isn't the other side's. Newer VB drivers give a cable a second
+    /// playback side with its own name, and nothing tells the two sides apart once renamed, so any name of this cable is left alone.</summary>
+    public static bool NameFits(string letter, bool input, string name) =>
+        name.StartsWith(letter == "M" ? "CABLE " : $"CABLE-{letter} ", StringComparison.Ordinal) && name != StandardName(letter, !input);
 
     static readonly PropertyKey DeviceDesc = new(new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), 2);
     static readonly PropertyKey AdapterName = new(new Guid("b3f8fa53-0004-438e-9003-51a46e139bfc"), 6);
@@ -115,17 +117,8 @@ public static class Cables
         finally { Marshal.FreeCoTaskMem(p); }
     }
 
-    /// <summary>Puts the cable's name and pin icon back.</summary>
-    public static void FixNameAndIcon(Endpoint e)
-    {
-        using var en = new MMDeviceEnumerator();
-        using var d = en.GetDevice(e.Id);
-        d.GetPropertyInformation(NAudio.CoreAudioApi.Interfaces.StorageAccessMode.ReadWrite);
-        var p = d.Properties;
-        if (!e.NameOk) SetString(p, DeviceDesc, e.WantName);
-        if (!e.IconOk) { CopyPins(); SetString(p, IconPath, e.WantIcon); }
-        p.Commit();
-    }
+    /// <summary>Puts the cable's standard name back.</summary>
+    public static void FixName(Endpoint e) => Rename(e, e.WantName);
 
     /// <summary>The kind of name Windows gives this kind of connection. Windows keeps no copy of a renamed endpoint's old name.</summary>
     public static string PlainName(Endpoint e)
